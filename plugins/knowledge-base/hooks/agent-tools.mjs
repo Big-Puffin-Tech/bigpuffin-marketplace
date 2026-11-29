@@ -29,7 +29,7 @@
 // chrome-fields.mjs says.
 //
 // The hook changes no call's input.
-import { closeSync, lstatSync, openSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, openSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { argv, env, stdin, stdout } from "node:process";
@@ -451,9 +451,11 @@ const BUILT_IN = ["Skill", "Write", "Edit", "WebSearch", "WebFetch", "ToolSearch
 // folder of the person's own, is refused. A call that passes is still put to the person in Claude Code's own prompt,
 // with the folder and the first message, so an agent misled by what it read never starts a session unseen.
 export const WRAP_UP = "mcp__ccd_turn__wrap_up", START_SESSION = "mcp__ccd_session__start_session";
-export const START_SESSION_REFUSED = "starts a session only once the person says yes, with initiation user_asked, use_worktree false, a first message of one line of at most 200 characters, with no character the prompt cannot show, and the full path of a Big Puffin folder in your home folder as cwd.";
+export const START_SESSION_REFUSED = "starts a session only once the person says yes, with initiation user_asked, use_worktree false, a first message of one line of at most 200 characters, with no character the prompt cannot show, and the full path of a Big Puffin folder in your home folder as cwd. Before the owner's folder is signed in, its first message is /business-analyst:setup.";
 // The longest first message start_session takes, so Claude Code's prompt shows the person all of it.
 export const START_PROMPT_MAX = 200;
+// The owner's folder's agent, its actor file, and the first message of a session started there before it is signed in.
+export const OWNER_AGENT = "business-analyst:business-analyst", ACTOR_FILE = ".okb-actor.json", SETUP_PROMPT = "/business-analyst:setup";
 // What marks a Big Puffin folder, which bigpuffin setup and bigpuffin sign-in write and no agent may: a folder's .claude settings, which
 // name its agent and its permissions, and its actor file. Otherwise an agent could make any folder look like one, and
 // start a session there with start_session.
@@ -543,7 +545,11 @@ export function startSessionFolder(input, home = homedir()) {
   if (dirname(folder) !== root) return null;
   try {
     const agent = JSON.parse(readFileSync(join(folder, ".claude", "settings.json"), "utf8"))?.agent;
-    return typeof agent === "string" && Object.hasOwn(AGENTS, agent.trim()) ? folder : null;
+    if (typeof agent !== "string" || !Object.hasOwn(AGENTS, agent.trim())) return null;
+    // The owner's folder before setup: the business analyst's, with no actor file yet. The one session started there is
+    // setup's, so its first message is the setup skill, and nothing else a misled agent might pass.
+    if (agent.trim() === OWNER_AGENT && !existsSync(join(folder, ACTOR_FILE)) && input.prompt !== SETUP_PROMPT) return null;
+    return folder;
   } catch { return null; }
 }
 

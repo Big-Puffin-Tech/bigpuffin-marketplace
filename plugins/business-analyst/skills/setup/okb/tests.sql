@@ -1,4 +1,4 @@
--- okb_tests 1.18.0
+-- okb_tests 1.19.0
 -- OKB: setup tests, installed as stored functions in their own schema, okb_tests.
 -- Install this file once, as the postgres login, then run the checks part by part, in order:
 --   select okb_tests.parts();
@@ -6015,4 +6015,4 @@ end $run$;
 
 revoke execute on all functions in schema okb_tests from public, anon, authenticated, service_role;
 
-comment on function okb_tests.run() is 'okb_tests 1.18.0';
+comment on function okb_tests.run() is 'okb_tests 1.19.0';

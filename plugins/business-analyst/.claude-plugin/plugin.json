@@ -1,7 +1,7 @@
 {
   "name": "business-analyst",
   "description": "Big Puffin's business analyst, the agent of a business's owner and administrators. It sets up Big Puffin for the business: its Big Puffin knowledge base, the organisational knowledge base (OKB), in its own Supabase project. Then it keeps the business's scopes, staff and grants, with the skills Big Puffin's connector serves.",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": {
     "name": "Big Puffin"
   },

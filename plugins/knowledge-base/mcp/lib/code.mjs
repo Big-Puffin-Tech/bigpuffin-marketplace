@@ -189,7 +189,7 @@ export function createCodeTool({ ref = null, email = null, agentFolder = null, s
       // The permission model compares real paths, so a home reached through a link, as /var is /private/var on macOS, is given as its real path.
       if (listed.every(({ path }) => existsSync(join(folder, ...path.split("/"))))) return { ok: true, folder: realpathSync.native(folder), downloaded: false };
     } catch { /* no copy yet */ }
-    if (!ref || !email) return { ok: false, problem: "The Python runtime could not be downloaded: no one is signed in for this folder. The person signs in with bigpuffin sign-in --folder, as the actor skill describes, then asks again." };
+    if (!ref || !email) return { ok: false, problem: "The Python runtime could not be downloaded: no one is signed in for this folder. The person signs in with bigpuffin sign-in --folder, as the actor skill describes, then asks again. In the owner's setup folder, setup signs them in first, as the actor skill's \"The owner's setup folder\" says." };
     const { openAccess } = await import(SESSION.href);
     const session = await openAccess({ project: ref, email, home });
     if (!session.ok) return { ok: false, problem: `The Python runtime could not be downloaded: ${session.problem}` };
