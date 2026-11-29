@@ -31,7 +31,7 @@ const SERVER = { name: "kb", version: "0.1.0" };
 const DEFAULT_PROTOCOL = "2025-06-18";
 // Every OKB function is in the okb schema, the one schema a client's project exposes.
 export const SCHEMA = "okb";
-const IDLE_NOTICE = "No one is signed in for this folder, so the knowledge-base plugin serves only its page tools, run_code and check_plugins. The person signs in with bigpuffin sign-in --folder, as the actor skill describes.";
+const IDLE_NOTICE = "No one is signed in for this folder, so the knowledge-base plugin serves only its page tools, run_code and check_plugins. The person signs in with bigpuffin sign-in --folder, as the actor skill describes. A folder never signed in whose agent is business-analyst:business-analyst is the owner's setup folder: it runs business-analyst:setup, and needs no sign-in first, as the actor skill's \"The owner's setup folder\" says.";
 
 let env, plan;
 try { env = chooseConnection(); plan = launchPlan(env); }
