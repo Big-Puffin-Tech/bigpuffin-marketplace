@@ -1,0 +1,96 @@
+<style>
+.sc { display: grid; gap: 10px; padding: 6px 0 12px; font-size: 14px; line-height: 1.45; color: var(--brand-ink); }
+.sc * { box-sizing: border-box; }
+.sc h2 { margin: 0; font-size: 16px; }
+.sc p { margin: 0; overflow-wrap: anywhere; }
+.sc-sub { color: var(--brand-muted); font-size: 13px; }
+.sc-refused { color: var(--color-text-danger, #b42318); }
+.sc-list { display: grid; gap: 0; border-top: 1px solid var(--brand-rule); }
+.sc-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--brand-rule); }
+.sc-row .sc-name { flex: 1 1 160px; min-width: 0; }
+.sc-row .sc-name b { display: block; font-weight: 600; }
+.sc-row .sc-name span { color: var(--brand-muted); font-size: 13px; }
+.sc-btn { font: inherit; color: inherit; padding: 3px 12px; border: 1px solid var(--brand-rule); border-radius: 0; background: transparent; cursor: pointer; }
+.sc-btn.main { background: var(--brand-accent); color: var(--brand-on-accent); border-color: var(--brand-accent); }
+.sc-btn:disabled { opacity: .5; cursor: default; }
+.sc a { color: inherit; }
+</style>
+<section class="sc" data-brand-logo>
+  <h2>Your Slack account</h2>
+  <p class="sc-sub">Connect your own Slack account in each workspace. Then Claude searches what you can see there, and posts in your own name. You sign in on Slack's own page, never in the chat. Your Slack account's email must be the one you sign in to Big Puffin with.</p>
+  <p id="sc-state">Checking…</p>
+  <div class="sc-list" id="sc-list" hidden></div>
+  <p><button class="sc-btn" id="sc-again" type="button" hidden>Check again</button></p>
+  <p id="sc-said" aria-live="polite"></p>
+</section>
+<script>
+// The Slack card: the signed-in person connects their own Slack account in each workspace an administrator has connected,
+// or disconnects it. It lists the workspaces with slack_connections, which first keeps any sign-in Slack has just given
+// the person. Connect asks slack_connect_link for a link, good for 10 minutes and once, and opens it, where the person
+// signs in to Slack. Check again lists the workspaces again once they are back. Disconnect calls slack_disconnect, which
+// asks Slack to revoke the token and deletes it. Each call sends the pass show_slack_connect gave the card in its
+// result's _meta, which the model never sees. The shell gives it callTool, request and onNotice.
+var PASS = "", begun = false;
+function $(id) { return document.getElementById(id); }
+function textOf(r) { return ((r && r.content) || []).map(function (c) { return c.text || ""; }).join(" "); }
+function say(text, refused) { var p = $("sc-said"); p.className = refused ? "sc-refused" : ""; p.textContent = text; }
+function state(text, refused) { var p = $("sc-state"); p.className = refused ? "sc-refused" : ""; p.textContent = text; }
+function button(label, main, act) {
+  var b = document.createElement("button"); b.type = "button"; b.className = "sc-btn" + (main ? " main" : ""); b.textContent = label;
+  b.addEventListener("click", function () { b.disabled = true; act(b); });
+  return b;
+}
+function draw(data) {
+  var list = $("sc-list"); list.textContent = "";
+  var accounts = data.accounts || [];
+  (data.refused || []).forEach(function (x) { say("Not kept for " + x.account + ": " + x.problem, true); });
+  if (!accounts.length) { state("No administrator has connected a Slack workspace yet. An administrator connects one on the connector setup card.", false); list.hidden = true; return; }
+  state(data.app ? "Connect each workspace you work in." : "Big Puffin's Slack app is not set up yet, so no one can connect their own account. Email support@bigpuffin.dev.", !data.app);
+  accounts.forEach(function (a) {
+    var row = document.createElement("div"), name = document.createElement("div"), b = document.createElement("b"), s = document.createElement("span");
+    row.className = "sc-row"; name.className = "sc-name";
+    b.textContent = a.account; s.textContent = a.connected ? "Connected as " + (a.identity || "you") : "Not connected";
+    name.appendChild(b); name.appendChild(s); row.appendChild(name);
+    if (a.connected) row.appendChild(button("Disconnect", false, function (btn) { disconnect(a.account, btn); }));
+    else if (data.app) row.appendChild(button("Connect", true, function (btn) { connect(a.account, btn); }));
+    list.appendChild(row);
+  });
+  list.hidden = false;
+}
+function load() {
+  return callTool("slack_connections", { pass: PASS }).then(function (r) {
+    if (!r || r.isError) { state(textOf(r) || "Big Puffin's connector gave nothing back.", true); return; }
+    draw(r.structuredContent || {});
+    $("sc-again").hidden = false;
+  }, function (e) { state(String(e && e.message || e), true); });
+}
+function connect(account, btn) {
+  say("Opening Slack…", false);
+  callTool("slack_connect_link", { account: account, pass: PASS }, "connect").then(function (r) {
+    if (!r || r.isError) { say(textOf(r) || "Big Puffin's connector gave no link.", true); btn.disabled = false; return; }
+    var link = (r.structuredContent || {}).link || "";
+    var p = $("sc-said"); p.className = ""; p.textContent = "Sign in to Slack on the page that opens, then press Check again. If no page opened, ";
+    var a = document.createElement("a"); a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = "open Slack's sign-in";
+    p.appendChild(a); p.appendChild(document.createTextNode("."));
+    request("ui/open-link", { url: link }).catch(function () { /* the link on the card stays */ });
+    btn.disabled = false;
+  }, function (e) { say(String(e && e.message || e), true); btn.disabled = false; });
+}
+function disconnect(account, btn) {
+  say("Disconnecting…", false);
+  callTool("slack_disconnect", { account: account, pass: PASS }, "disconnect").then(function (r) {
+    if (!r || r.isError) { say(textOf(r) || "Big Puffin's connector gave nothing back.", true); btn.disabled = false; return; }
+    say(textOf(r), false);
+    load();
+  }, function (e) { say(String(e && e.message || e), true); btn.disabled = false; });
+}
+$("sc-again").addEventListener("click", function () { say("", false); load(); });
+onNotice["ui/notifications/tool-result"] = function (p) {
+  if (begun) return;
+  begun = true;
+  if (p.isError) { state(textOf(p), true); return; }
+  PASS = (p._meta && p._meta.pass) || "";
+  if (!PASS) { state("Claude gave this card no pass, so it can't connect Slack. Ask Claude to show the Slack card again.", true); return; }
+  load();
+};
+</script>

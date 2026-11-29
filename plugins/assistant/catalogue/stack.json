@@ -1,0 +1,1192 @@
+{
+ "title": "Stack catalogue",
+ "description": "Big Puffin's catalogue of the systems a new product brand runs on, in the UK and the US: one or more options for each part of the stack, with the brands each suits, its costs as its vendor publishes them and the day they were read. Big Puffin's stack skill recommends from it alone.",
+ "reviewed_on": "2026-11-27",
+ "review_every": "quarter",
+ "approval": {
+  "by": "Big Puffin's owner",
+  "on": "2026-11-28",
+  "note": "Approved for UK and US product brands."
+ },
+ "product_kinds": [
+  "apparel",
+  "beauty",
+  "food_and_drink",
+  "health_and_supplements",
+  "homeware",
+  "accessories",
+  "other"
+ ],
+ "parts": [
+  {
+   "code": "storefront",
+   "name": "Storefront",
+   "meaning": "The online shop where a brand's customers buy, with its product pages and checkout.",
+   "other_names": [
+    "online store",
+    "shop"
+   ]
+  },
+  {
+   "code": "payments",
+   "name": "Payments",
+   "meaning": "The service that takes a customer's card or wallet payment at checkout and pays the brand.",
+   "other_names": [
+    "payment provider"
+   ]
+  },
+  {
+   "code": "fulfilment",
+   "name": "Fulfilment",
+   "meaning": "Keeping a brand's stock and picking, packing and sending each order, by a third-party warehouse, a 3PL. A 3PL's own warehouse system, such as Mintsoft, is named as its warehouse_system, never as an option of its own.",
+   "other_names": [
+    "3PL",
+    "fulfillment"
+   ]
+  },
+  {
+   "code": "couriers",
+   "name": "Couriers",
+   "meaning": "The carriers that take each parcel to the customer, and the service a brand buys their labels through.",
+   "other_names": [
+    "shipping",
+    "carriers"
+   ]
+  },
+  {
+   "code": "sourcing",
+   "name": "Sourcing",
+   "meaning": "Where a brand finds the manufacturer or supplier that makes its product.",
+   "other_names": [
+    "suppliers"
+   ]
+  },
+  {
+   "code": "accounting",
+   "name": "Accounting",
+   "meaning": "The software that keeps a brand's books, its bills and invoices, and its tax returns.",
+   "other_names": [
+    "bookkeeping"
+   ]
+  },
+  {
+   "code": "team_chat",
+   "name": "Team chat",
+   "meaning": "Where a brand's people and its agents post updates to each other. A brand may run without it.",
+   "other_names": [
+    "chat"
+   ],
+   "required": false
+  }
+ ],
+ "options": [
+  {
+   "id": "shopify-basic-uk",
+   "part": "storefront",
+   "vendor": "Shopify",
+   "product": "Basic",
+   "regions": [
+    "UK"
+   ],
+   "currency": "GBP",
+   "monthly_orders": {
+    "min": 0,
+    "max": 1500
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 25,
+     "note": "billed monthly; £19 a month billed yearly"
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include VAT.",
+   "read_on": "2026-11-27",
+   "source": "https://www.shopify.com/uk/pricing",
+   "connector": "shopify",
+   "sign_up": "Sign-up: Shopify",
+   "referral_fee": false
+  },
+  {
+   "id": "shopify-grow-uk",
+   "part": "storefront",
+   "vendor": "Shopify",
+   "product": "Grow",
+   "regions": [
+    "UK"
+   ],
+   "currency": "GBP",
+   "monthly_orders": {
+    "min": 500,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 65,
+     "note": "billed monthly; £49 a month billed yearly"
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include VAT.",
+   "read_on": "2026-11-27",
+   "source": "https://www.shopify.com/uk/pricing",
+   "connector": "shopify",
+   "sign_up": "Sign-up: Shopify",
+   "referral_fee": false
+  },
+  {
+   "id": "squarespace-core-uk",
+   "part": "storefront",
+   "vendor": "Squarespace",
+   "product": "Core",
+   "regions": [
+    "UK"
+   ],
+   "currency": "GBP",
+   "monthly_orders": {
+    "min": 0,
+    "max": 300
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 24,
+     "note": "billed monthly; £17 a month billed yearly; no fee on store sales"
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include VAT.",
+   "read_on": "2026-11-27",
+   "source": "https://www.squarespace.com/pricing",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false
+  },
+  {
+   "id": "shopify-basic-us",
+   "part": "storefront",
+   "vendor": "Shopify",
+   "product": "Basic",
+   "regions": [
+    "US"
+   ],
+   "currency": "USD",
+   "monthly_orders": {
+    "min": 0,
+    "max": 1500
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 39,
+     "note": "billed monthly; $29 a month billed yearly"
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include sales tax.",
+   "read_on": "2026-11-27",
+   "source": "https://www.shopify.com/pricing",
+   "connector": "shopify",
+   "sign_up": "Sign-up: Shopify",
+   "referral_fee": false
+  },
+  {
+   "id": "shopify-grow-us",
+   "part": "storefront",
+   "vendor": "Shopify",
+   "product": "Grow",
+   "regions": [
+    "US"
+   ],
+   "currency": "USD",
+   "monthly_orders": {
+    "min": 500,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 105,
+     "note": "billed monthly; $89 a month billed yearly"
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include sales tax.",
+   "read_on": "2026-11-27",
+   "source": "https://www.shopify.com/pricing",
+   "connector": "shopify",
+   "sign_up": "Sign-up: Shopify",
+   "referral_fee": false
+  },
+  {
+   "id": "woocommerce-us",
+   "part": "storefront",
+   "vendor": "WooCommerce",
+   "product": "WooCommerce on your own hosting",
+   "regions": [
+    "US"
+   ],
+   "currency": "USD",
+   "monthly_orders": {
+    "min": 0,
+    "max": 1000
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 25,
+     "note": "hosting, which the vendor's page puts at $25 to $350 a month; the plugin is free"
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include sales tax.",
+   "read_on": "2026-11-27",
+   "source": "https://woocommerce.com/pricing/",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false,
+   "note": "Needs a web host and someone to keep the site up to date."
+  },
+  {
+   "id": "shopify-payments-basic-uk",
+   "part": "payments",
+   "vendor": "Shopify",
+   "product": "Shopify Payments on Basic",
+   "regions": [
+    "UK"
+   ],
+   "currency": "GBP",
+   "monthly_orders": {
+    "min": 0,
+    "max": 1500
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "percent_of_sale",
+     "percent": 2,
+     "fixed": 0.25,
+     "note": "standard UK card online; Amex and international cards 3.1% + 25p"
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include VAT.",
+   "read_on": "2026-11-27",
+   "source": "https://www.shopify.com/uk/pricing",
+   "connector": "shopify",
+   "sign_up": null,
+   "referral_fee": false,
+   "note": "Only with a Shopify store. Without it, Shopify adds 2% to each sale on Basic.",
+   "needs": {
+    "part": "storefront",
+    "vendor": "Shopify"
+   }
+  },
+  {
+   "id": "stripe-uk",
+   "part": "payments",
+   "vendor": "Stripe",
+   "product": "Standard pricing",
+   "regions": [
+    "UK"
+   ],
+   "currency": "GBP",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "percent_of_sale",
+     "percent": 1.5,
+     "fixed": 0.2,
+     "note": "standard UK card; premium UK cards 2.8% + 20p, international 3.15% + 20p"
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include VAT.",
+   "read_on": "2026-11-27",
+   "source": "https://stripe.com/gb/pricing",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false
+  },
+  {
+   "id": "paypal-uk",
+   "part": "payments",
+   "vendor": "PayPal",
+   "product": "PayPal Checkout",
+   "regions": [
+    "UK"
+   ],
+   "currency": "GBP",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "percent_of_sale",
+     "percent": 2.9,
+     "fixed": 0.3,
+     "note": "up to £4,000 of sales a month; lower above that"
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include VAT.",
+   "read_on": "2026-11-27",
+   "source": "https://www.paypal.com/uk/business/paypal-business-fees",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false
+  },
+  {
+   "id": "shopify-payments-basic-us",
+   "part": "payments",
+   "vendor": "Shopify",
+   "product": "Shopify Payments on Basic",
+   "regions": [
+    "US"
+   ],
+   "currency": "USD",
+   "monthly_orders": {
+    "min": 0,
+    "max": 1500
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "percent_of_sale",
+     "percent": 2.9,
+     "fixed": 0.3,
+     "note": "standard card online; +1% for international cards"
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include sales tax.",
+   "read_on": "2026-11-27",
+   "source": "https://www.shopify.com/pricing",
+   "connector": "shopify",
+   "sign_up": null,
+   "referral_fee": false,
+   "note": "Only with a Shopify store. Without it, Shopify adds 2% to each sale on Basic.",
+   "needs": {
+    "part": "storefront",
+    "vendor": "Shopify"
+   }
+  },
+  {
+   "id": "stripe-us",
+   "part": "payments",
+   "vendor": "Stripe",
+   "product": "Standard pricing",
+   "regions": [
+    "US"
+   ],
+   "currency": "USD",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "percent_of_sale",
+     "percent": 2.9,
+     "fixed": 0.3,
+     "note": "domestic card; +1.5% for international cards"
+    }
+   ],
+   "tax": "The vendor's page says there are no setup or monthly fees; it does not mention sales tax.",
+   "read_on": "2026-11-27",
+   "source": "https://stripe.com/pricing",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false
+  },
+  {
+   "id": "paypal-us",
+   "part": "payments",
+   "vendor": "PayPal",
+   "product": "PayPal Checkout",
+   "regions": [
+    "US"
+   ],
+   "currency": "USD",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "percent_of_sale",
+     "percent": 3.49,
+     "fixed": 0.49,
+     "note": "PayPal Checkout; card payments 2.99% + $0.49"
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include sales tax.",
+   "read_on": "2026-11-27",
+   "source": "https://www.paypal.com/us/business/paypal-business-fees",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false
+  },
+  {
+   "id": "fulfillable-uk",
+   "part": "fulfilment",
+   "vendor": "Fulfillable",
+   "product": "3PL fulfilment",
+   "regions": [
+    "UK"
+   ],
+   "currency": "GBP",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "quote",
+     "note": "pick and pack from the vendor's calculator; storage from £0.05 a day per pick bin; Royal Mail Tracked 48 from £3.39 a parcel"
+    }
+   ],
+   "tax": "The vendor's page says all prices exclude VAT where applicable.",
+   "read_on": "2026-11-27",
+   "source": "https://fulfillable.co.uk/pricing/",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false,
+   "warehouse_system": null
+  },
+  {
+   "id": "huboo-uk",
+   "part": "fulfilment",
+   "vendor": "Huboo",
+   "product": "eCommerce fulfilment",
+   "regions": [
+    "UK"
+   ],
+   "currency": "GBP",
+   "monthly_orders": {
+    "min": 300,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 1500,
+     "from": true,
+     "note": "the vendor's page says from £1,500 a month; detailed rates by quote"
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include VAT.",
+   "read_on": "2026-11-27",
+   "source": "https://huboo.com/fulfilment/fulfilment-costs/",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false,
+   "warehouse_system": null
+  },
+  {
+   "id": "farfill-uk",
+   "part": "fulfilment",
+   "vendor": "Farfill",
+   "product": "Fulfilment, co-packing and kitting",
+   "regions": [
+    "UK"
+   ],
+   "currency": "GBP",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "quote",
+     "note": "the vendor prices from the brand's order volumes"
+    }
+   ],
+   "tax": "The vendor's page gives no price.",
+   "read_on": "2026-11-27",
+   "source": "https://farfill.com/",
+   "connector": "farfill",
+   "sign_up": "Sign-up: Farfill",
+   "referral_fee": false,
+   "note": "Kitting and co-packing, such as gift sets and subscription boxes, beside fulfilment.",
+   "warehouse_system": "Farfill"
+  },
+  {
+   "id": "shipbob-us",
+   "part": "fulfilment",
+   "vendor": "ShipBob",
+   "product": "Outsourced fulfilment",
+   "regions": [
+    "US"
+   ],
+   "currency": "USD",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "quote",
+     "note": "the vendor's page says all quotes are customised"
+    }
+   ],
+   "tax": "The vendor's page gives no price.",
+   "read_on": "2026-11-27",
+   "source": "https://www.shipbob.com/pricing/",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false,
+   "warehouse_system": null
+  },
+  {
+   "id": "shipmonk-us",
+   "part": "fulfilment",
+   "vendor": "ShipMonk",
+   "product": "3PL fulfilment",
+   "regions": [
+    "US"
+   ],
+   "currency": "USD",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "quote",
+     "note": "the vendor's page lists its kinds of fee with no amounts"
+    }
+   ],
+   "tax": "The vendor's page gives no price.",
+   "read_on": "2026-11-27",
+   "source": "https://www.shipmonk.com/pricing",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false,
+   "warehouse_system": null
+  },
+  {
+   "id": "royal-mail-tracked48-uk",
+   "part": "couriers",
+   "vendor": "Royal Mail",
+   "product": "Tracked 48, small parcel up to 2kg, bought online",
+   "regions": [
+    "UK"
+   ],
+   "currency": "GBP",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "order",
+     "amount": 3.75
+    }
+   ],
+   "tax": "The vendor's page says its prices include VAT.",
+   "read_on": "2026-11-27",
+   "source": "https://www.royalmail.com/sending/uk/tracked-48",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false
+  },
+  {
+   "id": "evri-small-uk",
+   "part": "couriers",
+   "vendor": "Evri",
+   "product": "Small parcel up to 1kg, to the home",
+   "regions": [
+    "UK"
+   ],
+   "currency": "GBP",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "order",
+     "amount": 3.04,
+     "note": "dropped off; £2.62 to a ParcelShop when prebooked online"
+    }
+   ],
+   "tax": "The vendor's page says its standard prices include tax.",
+   "read_on": "2026-11-27",
+   "source": "https://www.evri.com/our-services/our-prices",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false
+  },
+  {
+   "id": "parcel2go-uk",
+   "part": "couriers",
+   "vendor": "Parcel2Go",
+   "product": "Courier comparison and booking",
+   "regions": [
+    "UK"
+   ],
+   "currency": "GBP",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "order",
+     "amount": 1.99,
+     "from": true,
+     "note": "from £1.99 excluding VAT; the price depends on the courier, size and weight"
+    }
+   ],
+   "tax": "The vendor's page gives prices with and without VAT.",
+   "read_on": "2026-11-27",
+   "source": "https://www.parcel2go.com/",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false
+  },
+  {
+   "id": "usps-ground-advantage-us",
+   "part": "couriers",
+   "vendor": "USPS",
+   "product": "Ground Advantage, 1 lb parcel, commercial price",
+   "regions": [
+    "US"
+   ],
+   "currency": "USD",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "order",
+     "amount": 8.01,
+     "note": "zone 1; $8.55 to zone 4 and $11.22 to zone 9"
+    }
+   ],
+   "tax": "Postage; the page has no sales tax line.",
+   "read_on": "2026-11-27",
+   "source": "https://pe.usps.com/text/dmm300/Notice123.htm",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false,
+   "note": "Bought through a shipping app that charges no monthly fee."
+  },
+  {
+   "id": "shipstation-starter-us",
+   "part": "couriers",
+   "vendor": "ShipStation",
+   "product": "Starter",
+   "regions": [
+    "US"
+   ],
+   "currency": "USD",
+   "monthly_orders": {
+    "min": 0,
+    "max": 50
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 14.99,
+     "note": "50 shipments a month; postage is extra"
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include sales tax.",
+   "read_on": "2026-11-27",
+   "source": "https://www.shipstation.com/pricing/",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false
+  },
+  {
+   "id": "shippo-pro-us",
+   "part": "couriers",
+   "vendor": "Shippo",
+   "product": "Pro",
+   "regions": [
+    "US"
+   ],
+   "currency": "USD",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 17,
+     "note": "postage is extra"
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include sales tax.",
+   "read_on": "2026-11-27",
+   "source": "https://goshippo.com/pricing",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false
+  },
+  {
+   "id": "alibaba-uk",
+   "part": "sourcing",
+   "vendor": "Alibaba.com",
+   "product": "Buying from manufacturers",
+   "regions": [
+    "UK"
+   ],
+   "currency": "GBP",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 0,
+     "note": "free to join and buy"
+    }
+   ],
+   "tax": "The vendor's page does not mention VAT.",
+   "read_on": "2026-11-27",
+   "source": "https://www.alibaba.com/",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false,
+   "note": "Its page also offers a US $199 a year plan, without saying who it is for."
+  },
+  {
+   "id": "alibaba-us",
+   "part": "sourcing",
+   "vendor": "Alibaba.com",
+   "product": "Buying from manufacturers",
+   "regions": [
+    "US"
+   ],
+   "currency": "USD",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 0,
+     "note": "free to join and buy"
+    }
+   ],
+   "tax": "The vendor's page does not mention sales tax.",
+   "read_on": "2026-11-27",
+   "source": "https://www.alibaba.com/",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false,
+   "note": "Its page also offers a US $199 a year plan, without saying who it is for."
+  },
+  {
+   "id": "xero-ignite-uk",
+   "part": "accounting",
+   "vendor": "Xero",
+   "product": "Ignite",
+   "regions": [
+    "UK"
+   ],
+   "currency": "GBP",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 18,
+     "note": "the page also offers £1.80 a month for six months"
+    }
+   ],
+   "tax": "The vendor's page gives prices excluding VAT.",
+   "read_on": "2026-11-27",
+   "source": "https://www.xero.com/uk/pricing-plans/",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false
+  },
+  {
+   "id": "quickbooks-simple-start-uk",
+   "part": "accounting",
+   "vendor": "Intuit QuickBooks",
+   "product": "Simple Start",
+   "regions": [
+    "UK"
+   ],
+   "currency": "GBP",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "year",
+     "amount": 194.4,
+     "note": "billed yearly; £16.20 a month"
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include VAT.",
+   "read_on": "2026-11-27",
+   "source": "https://quickbooks.intuit.com/uk/pricing/",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false
+  },
+  {
+   "id": "freeagent-company-uk",
+   "part": "accounting",
+   "vendor": "FreeAgent",
+   "product": "For a limited company",
+   "regions": [
+    "UK"
+   ],
+   "currency": "GBP",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 33,
+     "note": "billed monthly; £19 a month for a sole trader"
+    }
+   ],
+   "tax": "The vendor's page gives prices excluding 20% VAT.",
+   "read_on": "2026-11-27",
+   "source": "https://www.freeagent.com/pricing/",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false
+  },
+  {
+   "id": "xero-early-us",
+   "part": "accounting",
+   "vendor": "Xero",
+   "product": "Early",
+   "regions": [
+    "US"
+   ],
+   "currency": "USD",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 27
+    }
+   ],
+   "tax": "The vendor's page says its prices do not include taxes.",
+   "read_on": "2026-11-27",
+   "source": "https://www.xero.com/us/pricing-plans/",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false
+  },
+  {
+   "id": "quickbooks-simple-start-us",
+   "part": "accounting",
+   "vendor": "Intuit QuickBooks",
+   "product": "Simple Start",
+   "regions": [
+    "US"
+   ],
+   "currency": "USD",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 38,
+     "note": "the page also offers 70% off for three months"
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include sales tax.",
+   "read_on": "2026-11-27",
+   "source": "https://quickbooks.intuit.com/pricing/",
+   "connector": null,
+   "sign_up": null,
+   "referral_fee": false
+  },
+  {
+   "id": "slack-free-uk",
+   "part": "team_chat",
+   "vendor": "Slack",
+   "product": "Free",
+   "regions": [
+    "UK"
+   ],
+   "currency": "GBP",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 0
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include VAT.",
+   "read_on": "2026-11-27",
+   "source": "https://slack.com/intl/en-gb/pricing",
+   "connector": "slack",
+   "sign_up": "Sign-up: Slack",
+   "referral_fee": false
+  },
+  {
+   "id": "slack-pro-uk",
+   "part": "team_chat",
+   "vendor": "Slack",
+   "product": "Pro",
+   "regions": [
+    "UK"
+   ],
+   "currency": "GBP",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 7,
+     "note": "for one person, paying monthly; £5.75 a month paying yearly; each more person adds the same"
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include VAT.",
+   "read_on": "2026-11-27",
+   "source": "https://slack.com/intl/en-gb/pricing",
+   "connector": "slack",
+   "sign_up": "Sign-up: Slack",
+   "referral_fee": false
+  },
+  {
+   "id": "slack-free-us",
+   "part": "team_chat",
+   "vendor": "Slack",
+   "product": "Free",
+   "regions": [
+    "US"
+   ],
+   "currency": "USD",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 0
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include sales tax.",
+   "read_on": "2026-11-27",
+   "source": "https://slack.com/pricing",
+   "connector": "slack",
+   "sign_up": "Sign-up: Slack",
+   "referral_fee": false
+  },
+  {
+   "id": "slack-pro-us",
+   "part": "team_chat",
+   "vendor": "Slack",
+   "product": "Pro",
+   "regions": [
+    "US"
+   ],
+   "currency": "USD",
+   "monthly_orders": {
+    "min": 0,
+    "max": null
+   },
+   "price_range": {
+    "min": 0,
+    "max": null
+   },
+   "product_kinds": [],
+   "costs": [
+    {
+     "unit": "month",
+     "amount": 8.75,
+     "note": "for one person, paying monthly; $7.25 a month paying yearly; each more person adds the same"
+    }
+   ],
+   "tax": "The vendor's page does not say whether its prices include sales tax.",
+   "read_on": "2026-11-27",
+   "source": "https://slack.com/pricing",
+   "connector": "slack",
+   "sign_up": "Sign-up: Slack",
+   "referral_fee": false
+  }
+ ]
+}

@@ -1,0 +1,39 @@
+{
+  "name": "bigpuffin",
+  "owner": {
+    "name": "Joel Smalley"
+  },
+  "metadata": {
+    "description": "Big Puffin's plugins for small and medium-sized businesses: the Big Puffin knowledge base each business keeps in its own Supabase project, its organisational knowledge base (OKB), and the agents that work in it.",
+    "version": "3.0.0"
+  },
+  "plugins": [
+    {
+      "name": "assistant",
+      "displayName": "Big Puffin Assistant",
+      "description": "Big Puffin's assistant, every member of staff's agent for their business's Big Puffin knowledge base, the organisational knowledge base (OKB), with the Dashboard button, which asks what is outstanding, and the plugins skill, which updates the business's plugins on the computer. Big Puffin's connector serves the skills every business gets.",
+      "source": "./plugins/assistant"
+    },
+    {
+      "name": "knowledge-base",
+      "displayName": "Big Puffin Knowledge Base",
+      "description": "Big Puffin's knowledge base plugin. It lets each person work in their business's Big Puffin knowledge base, its organisational knowledge base (OKB), in the business's own Supabase project, within their own permissions, with the tools that need the computer: the folder's sign-in, files in the agent folder, drawn boards and graphs, printed PDFs, code and workbooks, and the computer's check.",
+      "source": "./plugins/knowledge-base"
+    },
+    {
+      "name": "business-analyst",
+      "displayName": "Big Puffin Business Analyst",
+      "description": "Big Puffin's business analyst, the agent of a business's owner and administrators. It sets up Big Puffin for the business: its Big Puffin knowledge base, the organisational knowledge base (OKB), in its own Supabase project. Then it keeps the business's scopes, staff and grants, with the skills Big Puffin's connector serves.",
+      "source": "./plugins/business-analyst"
+    },
+    {
+      "name": "animator",
+      "description": "Turns a recipe request into an animated, narrated recipe video you can cook along to: an original whole-food recipe for your number of servings, drawn as SVG scenes, checked, narrated with AssemblyAI and rendered to MP4, with a printable recipe card.",
+      "source": "./plugins/animator"
+    }
+  ],
+  "renames": {
+    "okb": "knowledge-base",
+    "bigpuffin": "assistant"
+  }
+}

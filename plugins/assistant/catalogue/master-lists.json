@@ -1,0 +1,75 @@
+{
+  "title": "Starter master lists",
+  "description": "Big Puffin's starter master lists for a new product brand: products and suppliers always, and customers only for a brand that sells wholesale or on marketplaces. Each is a proposal the creator approves, filled for the brand's chosen systems with the knowledge-base plugin's fill_master_lists.",
+  "lists": [
+    {
+      "table": "supplier",
+      "meaning": "One company that makes or sells the brand's products to it.",
+      "when": { "always": true },
+      "fields": [
+        { "field": "name", "type": "text", "required": true, "meaning": "The supplier's company name." },
+        { "field": "contact_name", "type": "text", "required": false, "meaning": "The person the brand deals with at the supplier." },
+        { "field": "contact_email", "type": "email", "required": false, "meaning": "That person's email address." },
+        { "field": "contact_phone", "type": "phone", "required": false, "meaning": "That person's phone number." },
+        { "field": "address", "type": "address", "required": false, "meaning": "Where the supplier sends goods from." },
+        { "field": "lead_time_days", "type": "number", "required": false, "meaning": "How many days from an order to the goods arriving." },
+        { "field": "payment_terms", "type": "text", "required": false, "meaning": "When the brand pays the supplier, such as 30 days after the invoice." },
+        { "field": "minimum_order", "type": "money", "required": false, "meaning": "The least the supplier takes in one order, in the brand's currency." }
+      ],
+      "codes": { "sourcing": { "field": "supplier_code", "meaning": "The supplier's own code in {system}." } },
+      "sources": {}
+    },
+    {
+      "table": "product",
+      "meaning": "One product the brand sells, as one stock-keeping unit.",
+      "when": { "always": true },
+      "fields": [
+        { "field": "sku", "type": "text", "required": true, "meaning": "The product's own code, as the brand sells it." },
+        { "field": "name", "type": "text", "required": true, "meaning": "The product's name, as customers see it." },
+        { "field": "cost_price", "type": "money", "required": false, "meaning": "What one unit costs the brand to buy, in its currency." },
+        { "field": "weight_g", "type": "number", "required": false, "meaning": "One unit's weight in grams, packed." },
+        { "field": "pack_size", "type": "number", "required": false, "meaning": "How many units one pack holds." },
+        { "field": "barcode", "type": "text", "required": false, "meaning": "The barcode printed on one unit." },
+        { "field": "minimum_order_quantity", "type": "number", "required": false, "meaning": "The fewest units the supplier makes or sells in one order." },
+        { "field": "supplier", "type": "link", "link_to": "supplier", "required": false, "meaning": "The supplier the brand buys it from." }
+      ],
+      "codes": {
+        "storefront": { "field": "shop_code", "meaning": "The product's code in {system}." },
+        "fulfilment": { "field": "warehouse_code", "meaning": "The product's code in {system}, the brand's 3PL." },
+        "sourcing": { "field": "supplier_code", "meaning": "The supplier's code for the product in {system}." }
+      },
+      "sources": {
+        "shopify": {
+          "part": "storefront", "id": "id", "creates": true, "fields": { "sku": "sku", "name": "product.title", "barcode": "barcode" },
+          "read": { "action": "query", "rows": "data.productVariants.nodes",
+            "input": { "query": "query($after: String) { productVariants(first: 100, after: $after) { nodes { id sku barcode product { title } } pageInfo { hasNextPage endCursor } } }", "variables": {} },
+            "page": { "kind": "cursor", "set": "variables.after", "next": "data.productVariants.pageInfo.endCursor", "more": "data.productVariants.pageInfo.hasNextPage" } }
+        }
+      }
+    },
+    {
+      "table": "customer",
+      "meaning": "One customer the brand sells to, as a person or a company.",
+      "when": { "channels_any": ["wholesale", "marketplaces"] },
+      "otherwise": "The brand sells through its own shop alone, so the shop is the source of truth for its customers, and Big Puffin reads it live.",
+      "fields": [
+        { "field": "email", "type": "email", "required": true, "meaning": "Where the customer is written to." },
+        { "field": "name", "type": "text", "required": true, "meaning": "The customer's name." },
+        { "field": "company", "type": "text", "required": false, "meaning": "The company the customer buys for, if any." },
+        { "field": "phone", "type": "phone", "required": false, "meaning": "The customer's phone number." },
+        { "field": "address", "type": "address", "required": false, "meaning": "Where the customer's orders go." },
+        { "field": "channel", "type": "text", "required": false, "meaning": "Where the customer buys: the brand's own shop, wholesale or a marketplace." },
+        { "field": "payment_terms", "type": "text", "required": false, "meaning": "When the customer pays, for a wholesale customer." }
+      ],
+      "codes": { "storefront": { "field": "shop_code", "meaning": "The customer's code in {system}." } },
+      "sources": {
+        "shopify": {
+          "part": "storefront", "id": "id", "email": "email", "creates": true, "fields": { "email": "email", "name": "displayName", "phone": "phone" },
+          "read": { "action": "query", "rows": "data.customers.nodes",
+            "input": { "query": "query($after: String) { customers(first: 100, after: $after) { nodes { id email displayName phone } pageInfo { hasNextPage endCursor } } }", "variables": {} },
+            "page": { "kind": "cursor", "set": "variables.after", "next": "data.customers.pageInfo.endCursor", "more": "data.customers.pageInfo.hasNextPage" } }
+        }
+      }
+    }
+  ]
+}
