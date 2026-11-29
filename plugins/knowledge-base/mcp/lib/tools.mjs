@@ -17,6 +17,7 @@ import { READ_LIMIT, readAgentFile } from "./read.mjs";
 import { createHash } from "node:crypto";
 import { agentFiles, agentJson, callFunction, callRpc, currentUser, downloadObject, listObjects, placeAt, sessionAccess, signInLevel, uploadObject, uploadSource, writeAgentFile, PROJECT_REF, ROW_LIMIT } from "./session.mjs";
 import { sessionFolderStatus } from "./session-folder.mjs";
+import { posixQuote, powershellQuote, shellQuote } from "./shell-quote.mjs";
 import { CONNECT_TOOL, callSystem, MASTER_LOAD_TOOL, openConnect, startMasterLoad, SYSTEM_TOOL } from "./system.mjs";
 import { embeddingReady, ensureModel, ensureRuntime, loadModel } from "./embedding.mjs";
 
@@ -53,17 +54,27 @@ export const agentFor = template => template === "administrator" ? "business-ana
  * public: command, with Big Puffin installed, and the README's install one-liners for macOS, Linux and Windows when it is not,
  * each checking the install script's SHA-256 before it runs it.
  * With a code, --join makes the sign-in ask for it and a password they choose. With an agent, --agent names it.
+ * Each value is quoted for the shell the line is pasted into: sh for command and the macOS and Linux lines, PowerShell for
+ * the Windows one.
  */
 export function personCommands(url, key, email, join, agent = null) {
-  const options = `--email ${email} --url ${url} --key ${key}${join ? " --join" : ""}${agent ? ` --agent ${agent}` : ""}`;
+  const optionsFor = q => `--email ${q(email)} --url ${q(url)} --key ${q(key)}${join ? " --join" : ""}${agent ? ` --agent ${q(agent)}` : ""}`;
+  const options = optionsFor(posixQuote);
   return {
     command: `node ~/.claude/plugins/marketplaces/${MARKETPLACE_NAME}/plugins/knowledge-base/cli/bigpuffin.mjs setup ${options}`,
     install_command: `cd ~ && curl -fsSLO ${RAW}/install.sh && echo "${INSTALL_SH_SHA256}  install.sh" | shasum -a 256 -c && bash install.sh ${PUBLIC_MARKETPLACE} ${options}`,
     // Ubuntu and Debian don't come with curl, so the Linux line installs it first.
     install_command_linux: `sudo apt install -y curl && cd ~ && curl -fsSLO ${RAW}/install.sh && echo "${INSTALL_SH_SHA256}  install.sh" | shasum -a 256 -c && bash install.sh ${PUBLIC_MARKETPLACE} ${options}`,
-    install_command_windows: `cd ~; Invoke-WebRequest -UseBasicParsing ${RAW}/install.ps1 -OutFile install.ps1; if ((Get-FileHash install.ps1 -Algorithm SHA256).Hash -eq '${INSTALL_PS1_SHA256}') { powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 ${PUBLIC_MARKETPLACE} ${options} } else { Write-Error 'install.ps1 does not match its checksum, and was not run.' }`,
+    install_command_windows: `cd ~; Invoke-WebRequest -UseBasicParsing ${RAW}/install.ps1 -OutFile install.ps1; if ((Get-FileHash install.ps1 -Algorithm SHA256).Hash -eq '${INSTALL_PS1_SHA256}') { powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 ${PUBLIC_MARKETPLACE} ${optionsFor(powershellQuote)} } else { Write-Error 'install.ps1 does not match its checksum, and was not run.' }`,
   };
 }
+
+/** The command that signs the person in again, with the sign-in script's path and, for a saved sign-in, its project and
+ * email, each quoted for the platform's shell. */
+export const signInCommand = (script, saved = null, platform = process.platform) => {
+  const q = shellQuote(platform);
+  return ["node", q(script), ...(saved ? ["--project", q(saved.ref), "--email", q(saved.email)] : [])].join(" ");
+};
 
 export const TOOLS = [
   {
@@ -265,11 +276,10 @@ const asContent = payload => ({ content: [{ type: "text", text: JSON.stringify(p
  */
 export function createTools({ ref, email, agentFolder = null, defaultSchema = null, whisperSettings = {}, sessionFolder = null, agentFolders = [],
   configDir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude") }) {
-  /** One argument, quoted for the user's shell. Windows paths and checked addresses hold no `"`. */
-  const quote = value => process.platform === "win32" ? `"${value}"` : `'${String(value).replaceAll("'", `'\\''`)}'`;
-  const signInCommand = saved => ["node", quote(SIGN_IN), ...(saved ? ["--project", quote(ref), "--email", quote(email)] : [])].join(" ");
+  /** One argument, quoted for the user's shell. */
+  const quote = shellQuote();
   const signedOut = (why, saved) =>
-    `${why} The user signs in at a terminal with: ${signInCommand(saved)}. Never ask for the password in chat.`;
+    `${why} The user signs in at a terminal with: ${signInCommand(SIGN_IN, saved ? { ref, email } : null)}. Never ask for the password in chat.`;
 
   let cached = null;
   let refreshing = null;
@@ -428,7 +438,7 @@ export function createTools({ ref, email, agentFolder = null, defaultSchema = nu
   /** bigpuffin embed, as this server's person, in a folder of its own so no folder's actor file names another. The first run's
    * download is made here first, with no time limit, so the 15 minutes the run is given are its own. */
   async function embedFiles() {
-    const command = `node "${OKB_COMMAND}" embed --project ${ref} --email ${email}`;
+    const command = ["node", quote(OKB_COMMAND), "embed", "--project", quote(ref), "--email", quote(email)].join(" ");
     if (!process.env.OKB_EMBED_STAND_IN) {
       try { await ensureRuntime(); await ensureModel(); }
       catch (err) { return { ok: false, problem: `The gte-small model could not be downloaded: ${err instanceof Error ? err.message : String(err)}. The person can run it in a terminal: ${command}` }; }
@@ -444,7 +454,7 @@ export function createTools({ ref, email, agentFolder = null, defaultSchema = nu
 
   /** bigpuffin sync, as this server's person, in a folder of its own so no folder's actor file names another. */
   function updatePlugins() {
-    const command = `node "${OKB_COMMAND}" sync --project ${ref} --email ${email}`;
+    const command = ["node", quote(OKB_COMMAND), "sync", "--project", quote(ref), "--email", quote(email)].join(" ");
     return new Promise(done => {
       execFile(process.execPath, [OKB_COMMAND, "sync", "--project", ref, "--email", email], { cwd: tmpdir(), timeout: 900_000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
         const output = `${stdout}${stderr}`.replaceAll("\r\n", "\n").trim();

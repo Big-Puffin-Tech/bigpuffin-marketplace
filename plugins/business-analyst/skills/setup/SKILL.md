@@ -117,10 +117,10 @@ The page shows one step at a time. In `read_page`, each step is a region named "
 - `start`, with its two buttons, "Make a Supabase account" and "I have a Supabase account";
 - `supabase`, with a link to Supabase's sign-up or sign-in, and a direct link to Big Puffin's approval page;
 - `details`, the owner's answers;
-- `building`, while the setup runs;
+- `building`, while the setup runs, with its progress in four stages;
 - `password`, the owner's password;
 - `maintain`, the maintenance approval;
-- `done`, the end;
+- `done`, the end, with the details for Claude, which the owner sees in its "Details for Claude" fold;
 - `stopped`, a setup that did not go on;
 - `note`, the page Supabase sends the owner back to after an approval they did not give, or one that failed. Its heading says which.
 
@@ -185,6 +185,9 @@ Claude Code updates Big Puffin's plugins in the background only once automatic u
 5. **Report each step as the page shows it.**
    - **Person:** none. Setup takes a few minutes.
    - **Business analyst agent:** while the page shows `building`, it waits with `computer`'s `wait` action. Then it reads the step with `read_page`, and the step's lines with `get_page_text`. It tells the owner each step the page marks done or failed, once, in the page's words. It goes on until the page shows `password`, `maintain`, `done` or `stopped`. On `stopped`, it gives the page's line. It asks the owner to start again from the page with the same answers, which carries on in the same project. A second stop at the same step is a failure, as "What the owner reads" says.
+
+     A setup started again carries on the owner's own setup. Its run starts with steps already done, and may reach `done` at once. The page says so under its heading: "Carrying on from the setup you started on <date>. The steps marked done were done then." When that setup got past the password, the line adds that the password is the one chosen then. The business analyst tells the owner the same, in the page's words. It never asks whether the owner finished an earlier setup, and never takes a new run on the page for a different setup.
+
 6. **Hand over for the password, then for the maintenance approval.**
    - **Person:** on the `password` step, types their chosen password twice, presses "Save my password", and says done. On the `maintain` step, presses "Approve maintenance access". They approve Big Puffin maintenance on Supabase's page, and say done once back.
    - **Business analyst agent:** on the `password` step, it says "Now choose your password on the page. Type it twice and press Save my password. It goes from your browser straight to your own Supabase project, so neither Big Puffin nor I see it. Tell me when it's saved." It touches no field of that step. On the owner's word, it reads the page and goes on with step 5.
@@ -193,7 +196,7 @@ Claude Code updates Big Puffin's plugins in the background only once automatic u
 
 7. **Read the end, and say who does what next.**
    - **Person:** none.
-   - **Business analyst agent:** once `read_page` shows the `done` step, it reads the page with `get_page_text`. It notes the connector's address, and under it the project address, the publishable key and the email. It says "Big Puffin is set up for <business>, and you're its administrator. Once Big Puffin confirms your business, the Owner of your Claude organisation adds Big Puffin's connector. They add it at the address below, under Organization settings, then Connectors. Big Puffin turns your subscription on once you've paid." Below it, alone in a fenced code block with no language tag, goes the connector's address. It saves nothing, since the setup saved the setup record and the open task itself.
+   - **Business analyst agent:** once `read_page` shows the `done` step, it reads the page with `get_page_text`. Each detail is in an element with its `data-value`, kept outside the step's "Details for Claude" fold. So `get_page_text` and `read_page` read them with the fold closed. It notes the connector's address, the project address, the publishable key and the email. It never asks the owner to open the fold, copy a value or paste one. It says "I have your setup's details from the page." Then it says "Big Puffin is set up for <business>, and you're its administrator. Once Big Puffin confirms your business, the Owner of your Claude organisation adds Big Puffin's connector. They add it at the address below, under Organization settings, then Connectors. Big Puffin turns your subscription on once you've paid." Below it, alone in a fenced code block with no language tag, goes the connector's address. It saves nothing, since the setup saved the setup record and the open task itself.
 
 8. **Sign the owner's folder in.**
    - **Person:** clicks **Run** on the command, and types the password they chose at its hidden prompt. Then they start a new Code session on this folder, and type done there.

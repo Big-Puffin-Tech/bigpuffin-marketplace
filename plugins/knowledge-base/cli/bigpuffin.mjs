@@ -42,6 +42,7 @@ import { accountEmail, PROJECT_REF } from "../mcp/lib/session.mjs";
 import { createTools as databaseTools, TOOLS as DATABASE_TOOLS } from "../mcp/lib/tools.mjs";
 import { createTools as pageTools, TOOLS as PAGE_TOOLS } from "../mcp/lib/pages.mjs";
 import { readActor } from "../mcp/lib/actor-file.mjs";
+import { shellQuote } from "../mcp/lib/shell-quote.mjs";
 import { setup, SETUP_USAGE } from "./setup.mjs";
 import { runSync, SYNC_USAGE } from "./sync.mjs";
 import { uninstall, UNINSTALL_USAGE } from "./uninstall.mjs";
@@ -105,7 +106,7 @@ Without --project, a folder holding an actor file works as the person the file n
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SIGN_IN = resolve(HERE, "../mcp/sign-in.mjs");
 // The path is quoted for the person's shell, as the database tools quote their sign-in command.
-const quote = value => process.platform === "win32" ? `"${value}"` : `'${String(value).replaceAll("'", `'\\''`)}'`;
+const quote = shellQuote();
 const OKB_SIGN_IN = `node ${quote(resolve(HERE, "bigpuffin.mjs"))} sign-in`;
 /** The plugin's id in Claude Code's settings: the knowledge-base plugin from the bigpuffin marketplace. */
 export const PLUGIN_ID = "knowledge-base@bigpuffin";

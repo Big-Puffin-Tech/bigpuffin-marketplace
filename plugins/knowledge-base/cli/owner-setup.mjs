@@ -48,6 +48,7 @@ import { AGAIN, makeSettings, TOKEN_OPTIONS, TOKEN_PAGE } from "./connector-sett
 import { ownerSignIn } from "../mcp/lib/sign-in-flow.mjs";
 import { createTools } from "../mcp/lib/tools.mjs";
 import { readActor } from "../mcp/lib/actor-file.mjs";
+import { shellQuote } from "../mcp/lib/shell-quote.mjs";
 import { fetchFunctions, Unfetched } from "./hosted-functions.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -380,7 +381,7 @@ export async function ownerSetup(argv, {
       say(`Big Puffin is already set up in ${business.project}.`);
     }
 
-    if (!email) throw new Stop(`${folder} is not signed in. Run node bigpuffin.mjs sign-in --folder "${folder}", then run this command again.`);
+    if (!email) throw new Stop(`${folder} is not signed in. Run node bigpuffin.mjs sign-in --folder ${shellQuote()(folder)}, then run this command again.`);
     const plan = business.organization ? (await organization(c, business.organization)).plan : null;
     let codes = [];
     if (state.runner_ready || !state.setup_finished) {

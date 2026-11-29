@@ -8,9 +8,10 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readActor } from "../mcp/lib/actor-file.mjs";
 import { accountEmail, PROJECT_REF, sessionAccess } from "../mcp/lib/session.mjs";
+import { shellQuote } from "../mcp/lib/shell-quote.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const quote = value => process.platform === "win32" ? `"${value}"` : `'${String(value).replaceAll("'", `'\\''`)}'`;
+const quote = shellQuote();
 /** The command that signs the person in, from the knowledge-base plugin beside this file. */
 export const SIGN_IN = `node ${quote(resolve(HERE, "bigpuffin.mjs"))} sign-in`;
 
