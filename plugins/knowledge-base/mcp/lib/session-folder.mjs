@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { readActor } from "./actor-file.mjs";
 import { accountEmail, PROJECT_REF } from "./session.mjs";
+import { shellQuote } from "./shell-quote.mjs";
 
 const real = path => { try { return realpathSync.native(path); } catch { return null; } };
 const samePath = (one, other) => process.platform === "win32" ? one.toLowerCase() === other.toLowerCase() : one === other;
@@ -160,18 +161,21 @@ export const agentByName = folder => {
  * in, and where each one came from. A value not found is null, and the command is then null too.
  */
 const AGENT_NAME = /^[a-z0-9-]+:[a-z0-9-]+$/;
-// Each value is quoted for the shell it is pasted into, so no value can end the argument and run a command.
-const posixQuote = v => `'${String(v).replaceAll("'", "'\\''")}'`;
-const powershellQuote = v => `'${String(v).replaceAll("'", "''")}'`;
+// An account taken from a transcript is used only when it is a plain address; anything else counts as not found. Each value
+// is quoted for the shell it is pasted into, so ' is allowed, as in o'brien@firm.example, and so is a top-level domain with
+// digits and hyphens, such as xn--p1ai.
+const PLAIN_EMAIL = /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z0-9-]{2,}$/;
+const plainEmail = v => { const e = accountEmail(v); return e && PLAIN_EMAIL.test(e) ? e : null; };
 
 export function reconnectCommand(folder, { setting = null, earlier, configDir, platform = process.platform }) {
   const own = ownEmail(configDir);
-  const email = accountEmail(earlier?.email) ?? own;
-  const emailFrom = !email ? null : email === earlier?.email ? "the folder's earlier sessions" : "the knowledge-base plugin's settings";
+  const fromEarlier = plainEmail(earlier?.email);
+  const email = fromEarlier ?? own;
+  const emailFrom = !email ? null : fromEarlier ? "the folder's earlier sessions" : "the knowledge-base plugin's settings";
   const named = [setting, earlier?.agent].find(a => typeof a === "string" && AGENT_NAME.test(a));
   const agent = named ?? agentByName(folder);
   const agentFrom = named === setting && setting ? "the folder's agent setting" : named ? "the folder's earlier sessions" : "the folder's name";
-  const q = platform === "win32" ? powershellQuote : posixQuote;
+  const q = shellQuote(platform);
   const options = `--email ${q(email)} --agent ${q(agent)}`;
   const command = !email ? null : platform === "win32"
     ? `node "$env:USERPROFILE\\.claude\\plugins\\marketplaces\\bigpuffin\\plugins\\knowledge-base\\cli\\bigpuffin.mjs" setup --folder ${q(folder)} ${options}`

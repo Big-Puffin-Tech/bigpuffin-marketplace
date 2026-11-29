@@ -40,6 +40,7 @@ import { callRpc } from "../mcp/lib/session.mjs";
 import { openAccess } from "./okb-session.mjs";
 import { ACTOR_FILE } from "../mcp/lib/actor-file.mjs";
 import { madeBySetup } from "../mcp/lib/session-folder.mjs";
+import { shellQuote } from "../mcp/lib/shell-quote.mjs";
 
 export { check, MARKETPLACE_NAME, RELEASE_NAME };
 
@@ -75,8 +76,9 @@ export async function releases(access) {
 
 /** A folder this command cannot remove, with the command that removes it. */
 export class StuckFolder extends Error {
-  constructor(folder, err) {
-    const command = process.platform === "win32" ? `Remove-Item -Recurse -Force "${folder}"` : `rm -rf "${folder}"`;
+  constructor(folder, err, platform = process.platform) {
+    // The folder is quoted for the person's shell, so nothing in its name can run as a command.
+    const command = platform === "win32" ? `Remove-Item -Recurse -Force -LiteralPath ${shellQuote(platform)(folder)}` : `rm -rf ${shellQuote(platform)(folder)}`;
     super(`The folder ${folder} could not be removed (${err.code ?? err.message}). Close any program with a file open in it, then remove it with:\n  ${command}`);
     this.folder = folder;
   }
@@ -157,7 +159,7 @@ export function stepOutOf(local) {
 }
 
 /** The line that ends a run started inside the copy: the terminal that started it is still in the replaced copy. */
-export const backInto = local => `This terminal was in the copy that was replaced. Run: cd "${local}"`;
+export const backInto = (local, platform = process.platform) => `This terminal was in the copy that was replaced. Run: cd ${shellQuote(platform)(local)}`;
 
 /** Thrown on Windows by a run inside the copy, before anything is downloaded: the terminal that started it holds the
  * folder, and Windows renames no folder a terminal is in. */

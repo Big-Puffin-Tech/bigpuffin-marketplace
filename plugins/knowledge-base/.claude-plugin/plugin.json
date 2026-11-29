@@ -1,7 +1,7 @@
 {
   "name": "knowledge-base",
   "description": "Big Puffin's knowledge base plugin. It lets each person work in their business's Big Puffin knowledge base, its organisational knowledge base (OKB), in the business's own Supabase project, within their own permissions, with the tools that need the computer: the folder's sign-in, files in the agent folder, drawn boards and graphs, printed PDFs, code and workbooks, and the computer's check.",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "author": {
     "name": "Big Puffin"
   },

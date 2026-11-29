@@ -29,6 +29,7 @@ import { siteBase } from "./owner-setup.mjs";
 import { fetchFunctions, Unfetched } from "./hosted-functions.mjs";
 import { readActor } from "../mcp/lib/actor-file.mjs";
 import { sessionAccess } from "../mcp/lib/session.mjs";
+import { shellQuote } from "../mcp/lib/shell-quote.mjs";
 
 export const REDEPLOY_USAGE = `Usage: node bigpuffin.mjs redeploy <function> [<function> ...] [--folder <folder>]
 
@@ -73,10 +74,10 @@ export async function redeploy(argv, {
   if (base !== API) say(`This run talks to a test stand-in at ${base}, not to Supabase. Paste no real token.`);
   if (site !== siteBase(API, env)) say(`This run talks to a test stand-in at ${site}, not to Big Puffin's connector.`);
   const actor = readActor(o.folder);
-  if (!actor?.ok) { say(`${o.folder} is not signed in to a business. Run node bigpuffin.mjs sign-in --folder "${o.folder}" first.`); return 1; }
+  if (!actor?.ok) { say(`${o.folder} is not signed in to a business. Run node bigpuffin.mjs sign-in --folder ${shellQuote()(o.folder)} first.`); return 1; }
   const { project_ref: ref, auth_email: email } = actor.value;
   const access = await sessionAccess(ref, email);
-  if (!access.ok) { say(`Your sign-in could not be used: ${said(access.problem)} Run node bigpuffin.mjs sign-in --folder "${o.folder}", then run this again.`); return 1; }
+  if (!access.ok) { say(`Your sign-in could not be used: ${said(access.problem)} Run node bigpuffin.mjs sign-in --folder ${shellQuote()(o.folder)}, then run this again.`); return 1; }
 
   // Big Puffin's maintenance access, when the business holds it.
   let maintained = null;
