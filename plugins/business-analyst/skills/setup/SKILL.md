@@ -121,7 +121,8 @@ The page shows one step at a time. In `read_page`, each step is a region named "
 - `password`, the owner's password;
 - `maintain`, the maintenance approval;
 - `done`, the end, with the details for Claude, which the owner sees in its "Details for Claude" fold;
-- `stopped`, a setup that did not go on;
+- `already`, for a business the owner has set up already in that organisation, headed "Big Puffin is already set up for <business>", with two buttons, "Show its details" and "Set up another business";
+- `stopped`, a setup that did not go on, or one a later setup carries on;
 - `note`, the page Supabase sends the owner back to after an approval they did not give, or one that failed. Its heading says which.
 
 A page with none of these is not the setup page, and the business analyst stops and says so. It reads which step the page is on with `read_page`, since only its tree names the step. It reads the step's lines and values with `get_page_text`. It never runs a script on the page.
@@ -180,6 +181,10 @@ Claude Code updates Big Puffin's plugins in the background only once automatic u
 
      It asks for any detail it lacks, one per reply. It repeats the line under the project about Supabase's Free plan, when the page shows it. Then it asks "Shall I fill these in and start the setup?" On the owner's yes alone, it fills each field with `form_input` by its ref. It reads the page again, then presses "Set up Big Puffin", which Claude Code puts to the owner. It repeats a refusal the page shows, and asks the owner what to change.
 
+     When the page shows the `already` step, nothing has started. It tells the owner in the page's own two sentences: "Big Puffin is already set up for <business>. You set it up on <date>, with this email, in this Supabase organisation." Then it asks "Show its details, or set up another business?" with the two buttons Show its details and Set up another business.
+
+     On Show its details, it presses "Show its details", and reads the `done` step as step 7 says. On Set up another business, it presses "Set up another business", and the page shows the `details` step again with the business's name cleared. It asks the new business's name, and goes on with this step. It never says the page needs a way to start over, and never offers to delete the finished project.
+
 ### The build and after
 
 5. **Report each step as the page shows it.**
@@ -196,7 +201,7 @@ Claude Code updates Big Puffin's plugins in the background only once automatic u
 
 7. **Read the end, and say who does what next.**
    - **Person:** none.
-   - **Business analyst agent:** once `read_page` shows the `done` step, it reads the page with `get_page_text`. Each detail is in an element with its `data-value`, kept outside the step's "Details for Claude" fold. So `get_page_text` and `read_page` read them with the fold closed. It notes the connector's address, the project address, the publishable key and the email. It never asks the owner to open the fold, copy a value or paste one. It says "I have your setup's details from the page." Then it says "Big Puffin is set up for <business>, and you're its administrator. Once Big Puffin confirms your business, the Owner of your Claude organisation adds Big Puffin's connector. They add it at the address below, under Organization settings, then Connectors. Big Puffin turns your subscription on once you've paid." Below it, alone in a fenced code block with no language tag, goes the connector's address. It saves nothing, since the setup saved the setup record and the open task itself.
+   - **Business analyst agent:** once `read_page` shows the `done` step, it reads the page with `get_page_text`. Each detail is in an element with its `data-value`, kept outside the step's "Details for Claude" fold. So `get_page_text` and `read_page` read them with the fold closed. It notes the connector's address, the project address, the publishable key and the email. It never asks the owner to open the fold, copy a value or paste one. It says "I have your setup's details from the page." Then it says "Big Puffin is set up for <business>, and you're its administrator." It saves nothing, since the setup saved the setup record and the open task itself. Adding Big Puffin's connector to Claude comes once the folder is signed in, as section 4's step 3 says.
 
 8. **Sign the owner's folder in.**
    - **Person:** clicks **Run** on the command, and types the password they chose at its hidden prompt. Then they start a new Code session on this folder, and type done there.
@@ -275,8 +280,14 @@ The owner's Auth user is their Supabase sign-in. The `okb-setup` hosted function
    - **Business analyst agent:** none: the setup command saves it with `okb_add_record`, as the owner. It saves it with `p_scope=administration`, `p_kind=evidence` and `p_title=Big Puffin setup`. Its `p_fields` hold a `summary` that says "whose short name is <slug>", and `source_reference` "bigpuffin setup --owner". Nothing is saved on the owner's computer. It saves the open task "Connect Big Puffin's connector" the same way, and drops `okb_setup`.
 
 3. **Big Puffin's connector.**
-   - **Person:** once Big Puffin confirms the business, the Owner of the business's Claude organisation adds Big Puffin's connector at `https://mcp.bigpuffin.dev/<slug>`.
-   - **Business analyst agent:** while `okb_get_assigned` lists the open task "Connect Big Puffin's connector", it reads the setup record with `okb_find_records` and `okb_show_record`. The slug is what follows the exact phrase "whose short name is " in its `summary`, up to the full stop. When a Big Puffin connector's `show_home` is in the session, it completes the task as the outstanding skill's step 3 does, then calls `show_home`. With more than one Big Puffin connector, it calls each one's `show_home` until one's answer names this business's project, and uses that one. The project is `https://<projectRef>.supabase.co`, with `whoami`'s `projectRef`. When none does, it says Big Puffin's connector for this business is not connected yet, and gives the address as below. Otherwise it says, once in the session, "Once Big Puffin confirms your business, the Owner of your Claude organisation adds Big Puffin's connector at the address below." Below it, alone in a fenced code block with no language tag, goes `https://mcp.bigpuffin.dev/<slug>`, with the slug written in. It never asks the owner for the address. A summary without the phrase is a business set up before the command, which section 5 covers.
+   - **Person:** adds Big Puffin's connector to Claude, at `https://mcp.bigpuffin.dev/<slug>`, step by step with the business analyst, as section 6 says.
+   - **Business analyst agent:** while `okb_get_assigned` lists the open task "Connect Big Puffin's connector", it reads the setup record with `okb_find_records` and `okb_show_record`. The slug is what follows the exact phrase "whose short name is " in its `summary`, up to the full stop. When a Big Puffin connector's `show_home` is in the session, it completes the task as the outstanding skill's step 3 does, then calls `show_home`. With more than one Big Puffin connector, it calls each one's `show_home` until one's answer names this business's project, and uses that one. The project is `https://<projectRef>.supabase.co`, with `whoami`'s `projectRef`. When none does, it says Big Puffin's connector for this business is not connected yet, and gives the address as below. It never asks the owner for the address. A summary without the phrase is a business set up before the command, which section 5 covers.
+
+     Otherwise, once in the session, it says which step is left, by the setup record's `source_reference`:
+
+     - **"Big Puffin's website setup":** the website's last step confirmed the business already. It says "Big Puffin is set up and has confirmed your business. The last step is to add Big Puffin's connector to Claude. It's what shows Big Puffin's cards, like your home card, in Claude. It takes about two minutes." It never says "once Big Puffin confirms your business" here. Then it follows section 6 at once.
+
+     - **Any other, such as "bigpuffin setup --owner":** Big Puffin's staff confirm the business by hand. It says "Once Big Puffin confirms your business, you add Big Puffin's connector to Claude at the address below. Tell me when Big Puffin has confirmed it, and I'll take you through it." Below it, alone in a fenced code block with no language tag, goes `https://mcp.bigpuffin.dev/<slug>`, with the slug written in. When the owner says it is confirmed, it follows section 6.
 
 **AI guided:** the business analyst ends with the summary, then follows step 3.
 
@@ -284,7 +295,7 @@ The owner's Auth user is their Supabase sign-in. The `okb-setup` hosted function
 
 The connector draws Big Puffin's cards, such as the home card, in Claude. It is at `https://mcp.bigpuffin.dev/<slug>`, the business's short name, which Big Puffin confirms. Each person connects it once and signs in as themselves, so their grants hold.
 
-The connector needs five settings in the project, and its address added to the business's Claude organisation. The setup command makes the five settings. A business set up before it makes them in step 3. Any step the owner says is done is skipped.
+The connector needs five settings in the project, and its address added to Claude. On Claude on their own, on Free, Pro, Max or Ultra, the owner adds it to their own Claude. On Team or Enterprise, an Owner adds it to the organisation. The setup command makes the five settings. A business set up before it makes them in step 3. Any step the owner says is done is skipped.
 
 1. **Save the open task, if none is open.**
    - **Person:** none.
@@ -312,15 +323,44 @@ The connector needs five settings in the project, and its address added to the b
       - **Person:** in **Authentication → Sign In / Providers**, turns off **Allow new users to sign up**, and saves.
       - **Business analyst agent:** says "Next, in Authentication, open Sign In / Providers, turn off Allow new users to sign up, and save. Tell me when it's done."
 4. **Add the connector to Claude.**
-   - **Person:** the Owner of the business's Claude organisation adds a custom connector named Big Puffin under **Organization settings → Connectors**, with the URL `https://mcp.bigpuffin.dev/<slug>`.
-   - **Business analyst agent:** says, with the slug written in, "Next, in Claude, open Organization settings, then Connectors, and add a custom connector called Big Puffin with the URL below. Only an Owner of your Claude organisation can do this. Tell me when it's added." Below it, alone in a fenced code block with no language tag, goes `https://mcp.bigpuffin.dev/<slug>`.
-5. **Connect and check.**
-   - **Person:** in Claude, opens Customize, then Connectors, and connects Big Puffin. Signs in with their knowledge base email and password, and presses Allow. Then asks "What is outstanding?" in a new session here.
-   - **Business analyst agent:** says "Last, in Claude, open Customize, then Connectors, and connect Big Puffin. Sign in with your knowledge base email and password, and press Allow. Then start a new Code session on this folder, and ask me what is outstanding. Your home card should show." It offers that session first, with "What is outstanding?". When the home card shows, it completes the task, as its "Open tasks from setup" says, with the reason "The owner's home card showed." When the sign-in is turned away, it takes the owner through step 3 first, then step 5.
+   - **Person:** adds Big Puffin's connector to Claude, one step at a time, as section 6 says.
+   - **Business analyst agent:** follows section 6, from its step 1.
 
 Every person connects it the same way, as the guide "Connecting Big Puffin's connector" says.
 
 **AI guided:** the business analyst gives the owner one step per reply, and asks nothing else.
+
+## 6. Adding the connector to Claude
+
+Claude's own steps for a custom connector are on its help page, `https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp`. The menu names below are quoted from it. Each step below is one reply: what to do, where, and why. The reply ends with the step's question, with Done and Not yet, as in Big Puffin's install. On Not yet, the business analyst waits until the owner says to go on. When the owner says a step is done already, it says so in one sentence and goes on to the next.
+
+With Claude in Chrome connected, the business analyst reads Chrome's tabs after each step with `tabs_context_mcp`. It reads the newest tab at a `https://claude.ai` address with `get_page_text`. It says where the owner is and what to do there, as "From the website" step 3 does. It never leaves the owner to find a page.
+
+Each offer to do something in Chrome is a reply of its own, ending with that offer's question, with Yes and Not now. The step's Done and Not yet question comes in the reply after it. It offers to fill in two fields alone, the connector's name and its URL, and fills nothing else. It never presses "Add", "Connect" or a sign-in button, and never types a password.
+
+1. **On your own, or in an organisation.**
+   - **Person:** says how they use Claude.
+   - **Business analyst agent:** never assumes an organisation. When the session already knows the owner's plan, it skips this question. Otherwise it asks "Are you on Claude on your own, or in a Team or Enterprise organisation?" with the two buttons On my own and Organisation, On my own first. On my own is the Free, Pro, Max and Ultra way: it says nothing of an Owner or Organization settings. On Free, it adds "Claude's Free plan holds one custom connector, so Big Puffin's takes that place." Organisation is the Team and Enterprise way, where an Owner or Primary Owner adds a connector. On Enterprise, so can someone whose custom role includes Manage access to Libraries. Then it asks "Can you add connectors to your Claude organisation?" with Yes and No. On No, it says "An Owner of your Claude organisation can add Big Puffin's connector. Here's a message you can send them." Below it, in a fenced code block with no language tag, go two lines: "Please add a custom connector to our Claude organisation, called Big Puffin, at https://mcp.bigpuffin.dev/<slug>" and "It's under Organization settings, then Connectors, then Add, then Custom, then Web." with the slug written in. It asks "Has your Owner added Big Puffin's connector?" with Done and Not yet, and on Done goes on to step 5.
+2. **Open Claude's Connectors page.**
+   - **Person:** opens the page, or says yes to the business analyst opening it.
+   - **Business analyst agent:** on your own, the page is Customize, then Connectors, at `https://claude.ai/customize/connectors`. On Team or Enterprise, it is Organization settings, then Connectors, at `https://claude.ai/admin-settings/connectors`. With Claude in Chrome connected, it first asks, in a reply of its own, "Shall I open Claude's Connectors page in your Chrome?" with Yes and Not now. On Yes, it opens the page in a new tab with `tabs_create_mcp` and `navigate`, and says "Claude's Connectors page is open in a new tab in your Chrome." On Not now, or without Claude in Chrome, it says "Open Claude's Connectors page at the address below." Below it, alone in a fenced code block with no language tag, goes the page's address. In the next reply, it asks "Have you opened Claude's Connectors page?" with Done and Not yet.
+3. **Add the connector.**
+   - **Person:** adds a custom connector named Big Puffin, with the connector's URL, and presses Continue.
+   - **Business analyst agent:** on your own, it says "Press + Add, then Add custom connector. Give it the name Big Puffin and the URL below, then press Continue. The URL is your business's own Big Puffin connector." On Team or Enterprise, it says "Press Add, hover over Custom, and choose Web. Give it the name Big Puffin and the URL below, then press Continue. The URL is your business's own Big Puffin connector." It writes the slug in. Below it, alone in a fenced code block with no language tag, goes `https://mcp.bigpuffin.dev/<slug>`. With Claude in Chrome connected and the form's name and URL fields in the page, it asks, in a reply of its own, "Shall I fill in the name and URL?" with Yes and Not now. On Yes, it fills those two fields with `form_input` by their refs, and nothing else. In the next reply, it asks "Have you added the name and URL, and pressed Continue?" with Done and Not yet.
+4. **The authentication settings.**
+   - **Person:** presses Continue on the settings Claude detected. Then they choose Sign in when needed, keep Use Claude's published identity (Recommended), add no request headers, and press Add.
+   - **Business analyst agent:** says "Claude shows the authentication settings it detected. Press Continue. Then choose Sign in when needed, keep Use Claude's published identity (Recommended), and add no request headers. Then press Add. Big Puffin signs each person in as themselves, so their own access holds." Then it asks "Have you pressed Add?" with Done and Not yet.
+5. **Connect it.**
+   - **Person:** opens Customize, then Connectors, finds Big Puffin and presses Connect.
+   - **Business analyst agent:** says "Adding the connector doesn't sign you in. Open Customize, then Connectors, at the address below, find Big Puffin and press Connect." On Team or Enterprise, it first says "An Owner adds the connector for the whole organisation, and each person connects it for themselves." Below it, alone in a fenced code block with no language tag, goes `https://claude.ai/customize/connectors`. Then it asks "Have you pressed Connect on Big Puffin?" with Done and Not yet.
+6. **Sign in.**
+   - **Person:** signs in on Big Puffin's sign-in page with their email and the password they chose on the setup page, and presses Allow.
+   - **Business analyst agent:** says "Pressing Connect opens Big Puffin's sign-in page. Sign in with your email and the password you chose on the setup page, and press Allow. The password goes from your browser straight to your own Supabase project, so neither Big Puffin nor I see it." It never types the password, and touches no field of that page. Then it asks "Have you signed in to Big Puffin's connector?" with Done and Not yet. When the sign-in is turned away, it takes the owner through section 5's step 3 first, then this step again.
+7. **Check it in a new session.**
+   - **Person:** says yes to a new session, and sees their home card there.
+   - **Business analyst agent:** says "A connector added now loads only in a new session." Then it asks "Start a new session to show your Big Puffin home card?" with Yes and No. On Yes, it calls `mcp__ccd_session__start_session` with `initiation` "user_asked", `cwd` the folder's full path, `use_worktree` false and `prompt` "Show my Big Puffin home card". Where it cannot, or on No, it says "Start a new Code session on this folder, and ask me to show your Big Puffin home card." That session follows the agent file's rule for the task "Connect Big Puffin's connector": it calls `show_home` first, and completes the task only once the home card showed. When the connector answers "This business's Big Puffin subscription is not active", it says "The connector is added. Big Puffin turns your subscription on once you've paid, and your cards show from then." That is no failure of this step. When the connector isn't in the new session, it says so in one sentence. It offers to open a chat at `https://claude.ai/new`, and says "Press +, then Connectors, and turn on Big Puffin."
+
+**AI guided:** the business analyst gives the owner one step per reply, and asks only that step's question.
 
 ## Status requests
 
