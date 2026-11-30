@@ -21,7 +21,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { check as humanizerCheck } from "./humanizer-checks.mjs";
 import { logoHtml, printStyle } from "./brand.mjs";
-import { fillMasterLists, fillRoutine, fitStack } from "./stack.mjs";
+import { catalogueOf, fillMasterLists, fillRoutine, fitStack } from "./stack.mjs";
 
 const SKILLS = fileURLToPath(new URL("../../skills/", import.meta.url));
 // The board's and graph's scripts and shells, which stay with the plugin while their skills are served by Big Puffin's connector.
@@ -303,7 +303,7 @@ export const TOOLS = [
   },
   {
     name: "fill_routine",
-    description: "Write the payload of a brand's own copy of one of Big Puffin's routines: the routine, as okb_get_record wrote it from the Guides scope, with each step's setting that names a profile value filled in from the business profile, as okb_get_record wrote it, and each setting that asks a question filled from answers. Every other attribute stays as the routine holds it, the model kind is proposed_target, and the routine node records the profile's record and version as filled_from. payload_file is a new file in the agent folder, which okb_add_record takes with file_args. Returns filled, each setting with its step and value. Where a question has no answer, it gives questions, each one once, and writes nothing.",
+    description: "Write the payload of a brand's own copy of one of Big Puffin's routines: the routine, as okb_get_record wrote it from the Guides scope, with each step's setting that names a profile value filled in from the business profile, as okb_get_record wrote it, and each setting that asks a question filled from answers. Every other attribute stays as the routine holds it, the model kind is proposed_target, and the routine node records the profile's record and version as filled_from. Big Puffin's one sign-up routine, \"Sign-up: a system from the stack catalogue\", is filled once for each chosen system: give catalogue_file, the stack catalogue as okb_get_record wrote it, and option_id, the chosen option. Each setting it names from the option, such as the vendor's sign-up page for the region, takes the option's value, and a step the option does not need, such as connecting an account no Big Puffin connector covers, is left out. It then gives title, \"Signing up for <vendor> <product>\", the copy's title, with the vendor left out where the product already starts with it. payload_file is a new file in the agent folder, which okb_add_record takes with file_args. Returns filled, each setting with its step and value. Where a question has no answer, it gives questions, each one once, and writes nothing.",
     inputSchema: {
       type: "object",
       properties: {
@@ -311,6 +311,8 @@ export const TOOLS = [
         profile_file: { type: "string", description: "The business profile, as okb_get_record wrote it, in the agent folder." },
         payload_file: { type: "string", description: "A new .json file in the agent folder for the filled payload." },
         region: { type: "string", enum: ["UK", "US"], description: "The region the copy is for, the one its recommendation was fitted for. Needed for a profile that sells in more than one." },
+        catalogue_file: { type: "string", description: "The stack catalogue, as okb_get_record wrote it, for a routine filled from a catalogue option. Goes with option_id." },
+        option_id: { type: "string", description: "The id of the catalogue option the copy is for, such as huboo-uk, as fit_stack gives it. Goes with catalogue_file." },
         answers: { type: "object", description: "The creator's answer to each question a setting asks, keyed by the question's own words, as a refusal's questions give them, or by \"<step>.<setting>\" for one step alone.", additionalProperties: true },
       },
       required: ["routine_file", "profile_file", "payload_file"],
@@ -732,10 +734,20 @@ export function createTools({ agentFolder = null, readBrand = null }) {
     if (!free.ok) return free;
     const routine = recordFile(args.routine_file, "The routine file");
     if (!routine.ok) return routine;
-    const made = fillRoutine(routine.record, profile.record, args.answers ?? {}, args.region ?? null);
+    let option = null;
+    if ((args.catalogue_file === undefined) !== (args.option_id === undefined)) return { ok: false, problem: "catalogue_file and option_id go together: give both for a routine filled from a catalogue option, or neither." };
+    if (args.catalogue_file !== undefined) {
+      const catalogue = recordFile(args.catalogue_file, "The catalogue file");
+      if (!catalogue.ok) return catalogue;
+      const read = catalogueOf(catalogue.record);
+      if (!read.ok) return read;
+      option = read.options.find(o => o.id === String(args.option_id)) ?? null;
+      if (!option) return { ok: false, problem: `The catalogue has no option ${String(args.option_id)}. Give an option's id as fit_stack gives it.` };
+    }
+    const made = fillRoutine(routine.record, profile.record, args.answers ?? {}, args.region ?? null, option);
     if (!made.ok) return made;
     const written = writeInside(args.payload_file, Buffer.from(`${JSON.stringify(made.payload, null, 2)}\n`));
-    return written.ok ? { ok: true, payload_file: written.file, filled: made.filled } : written;
+    return written.ok ? { ok: true, payload_file: written.file, filled: made.filled, ...(made.title ? { title: made.title } : {}) } : written;
   }
 
   async function callTool(name, args = {}) {

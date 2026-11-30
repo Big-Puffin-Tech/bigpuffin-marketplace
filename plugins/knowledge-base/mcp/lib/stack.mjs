@@ -191,14 +191,38 @@ export function settingFrom(spec, business) {
   return { ok: true, value };
 }
 
+/** A value at a dotted path of an object, such as "sign_up.urls", or undefined. */
+const atPath = (object, path) => String(path).split(".").reduce((v, k) => (v && typeof v === "object" ? v[k] : undefined), object);
+
+/** Whether a step's `when` holds for the option: `{"option": "<path>"}` holds where the option's value there is set, with
+ * `is`, where it equals it, and with `not`, where it differs. A list holds where each of its conditions holds. A step with
+ * no `when` always holds. */
+const holds = (when, option) => {
+  if (Array.isArray(when)) return when.every(w => holds(w, option));
+  if (!when || typeof when !== "object") return true;
+  const value = atPath(option, when.option);
+  if (Object.hasOwn(when, "is")) return value === when.is;
+  if (Object.hasOwn(when, "not")) return value !== when.not;
+  return value !== undefined && value !== null && value !== "";
+};
+
+/** An option's name for people: its vendor and product, or the product alone where it already starts with the vendor's
+ * name, such as "Shopify Payments on Basic". */
+export const systemName = o => String(o.product ?? "").toLowerCase().startsWith(String(o.vendor ?? "").toLowerCase()) ? o.product : `${o.vendor} ${o.product}`;
+
 /**
  * A routine payload for the brand's own copy: the model's payload with each activity's settings that name a profile
  * value filled in, each that asks a question, `{"ask": "<question>"}`, filled from answers under "<step>.<setting>", and
  * every other attribute as the model holds it. A routine node's `fills` are recorded on the routine
- * node as `filled_from`, the profile's record and version. Returns { ok, payload, filled } or a refusal naming each setting
- * that cannot be filled.
+ * node as `filled_from`, the profile's record and version.
+ *
+ * Big Puffin's one sign-up routine is filled once for each chosen system, from its catalogue option: each setting
+ * `{"option": "<path>"}` takes the option's value there, such as `sign_up.urls`, and `system` is its name, as systemName gives it.
+ * A step whose `when` does not hold for the option, such as connecting an account where no Big Puffin connector covers the
+ * system, is left out, and the steps either side of it are joined. The routine node is named "Signing up for <system>",
+ * the copy's title. Returns { ok, payload, filled, title } or a refusal naming each setting that cannot be filled.
  */
-export function fillRoutine(modelRecord, profileRecord, answers = {}, region = null) {
+export function fillRoutine(modelRecord, profileRecord, answers = {}, region = null, option = null) {
   const payload = modelRecord?.version?.payload ?? modelRecord?.payload ?? null;
   if (!payload?.graph?.nodes) return { ok: false, problem: "The routine file does not hold a model record's graph. Read the routine with okb_get_record and result_file." };
   const business = (nodesOf(profileRecord) ?? []).filter(n => n?.type === "business");
@@ -207,7 +231,18 @@ export function fillRoutine(modelRecord, profileRecord, answers = {}, region = n
   const filled = [], problems = [], asked = new Set();
   const isSpec = v => v && typeof v === "object" && !Array.isArray(v);
   // A setting's value, with each profile value and each answer filled in, at any depth.
+  // A catalogue loaded before the sign-up routine named each option's routine by its title, and holds no pages.
+  if (option && (!option.sign_up || typeof option.sign_up !== "object")) return { ok: false, problem: `The stack catalogue in the Guides scope is older than this routine: its option ${option.id} has no sign-up page. Big Puffin loads the new catalogue once its owner approves it. Until then the creator signs up by hand.` };
+  const opt = option ? { ...option, system: systemName(option) } : null;
   const fill = (value, node, step, key) => {
+    // A value from the catalogue option the copy is for.
+    if (isSpec(value) && typeof value.option === "string" && Object.keys(value).length === 1) {
+      if (!opt) { problems.push(`step ${step} ${node.label}: ${key}: the routine is filled from a catalogue option, so give the catalogue and the option's id`); return null; }
+      const got = atPath(opt, value.option);
+      if (got === undefined || got === null || got === "") { problems.push(`step ${step} ${node.label}: ${key}: the option ${opt.id} has no ${value.option}`); return null; }
+      filled.push({ step, label: node.label, setting: key, from: `option.${value.option}`, value: got });
+      return got;
+    }
     // The region the copy is for: the one the recommendation was fitted for, or the profile's only one.
     if (isSpec(value) && value.region === true) {
       const listed = Array.isArray(attrs.regions) ? attrs.regions.map(String) : [];
@@ -233,20 +268,37 @@ export function fillRoutine(modelRecord, profileRecord, answers = {}, region = n
     if (isSpec(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, node, step, `${key}.${k}`)]));
     return value;
   };
-  const nodes = payload.graph.nodes.map(node => {
+  // Each step whose `when` does not hold for the option is left out, with its edges; a flow into it is joined to each flow
+  // out of it that has no label, so the steps either side follow one another.
+  const conditional = payload.graph.nodes.filter(n => n?.attributes?.when);
+  if (conditional.length && !opt) return { ok: false, problem: "The routine is filled from a catalogue option: give catalogue_file, the stack catalogue, and option_id, the chosen option's id." };
+  const dropped = new Set(conditional.filter(n => !holds(n.attributes.when, opt)).map(n => n.id));
+  let edges = payload.graph.edges ?? [];
+  for (const id of dropped) {
+    const into = edges.filter(e => e.type === "flow" && e.target === id), out = edges.filter(e => e.type === "flow" && e.source === id && !e.attributes?.label);
+    const joined = into.flatMap(a => out.filter(b => !edges.some(e => e.type === "flow" && e.source === a.source && e.target === b.target))
+      .map(b => ({ id: `${a.id}-${b.id}`, source: a.source, target: b.target, type: "flow", attributes: { ...(a.attributes ?? {}) } })));
+    edges = [...edges.filter(e => e.source !== id && e.target !== id), ...joined];
+  }
+  const nodes = payload.graph.nodes.filter(n => !dropped.has(n.id)).map(node => {
     const settings = node?.attributes?.settings;
-    if (node.type !== "activity" || !isSpec(settings)) return node;
-    const step = node.attributes.reference ?? node.id;
+    const { when, ...attributes } = node.attributes ?? {};
+    if (node.type !== "activity" || !isSpec(settings)) return when ? { ...node, attributes } : node;
+    const step = attributes.reference ?? node.id;
     const next = Object.fromEntries(Object.entries(settings).map(([key, value]) => [key, fill(value, node, step, key)]));
-    return { ...node, attributes: { ...node.attributes, settings: next } };
+    // The page opened is the one for the copy's region: an option with no page for it is refused.
+    if (opt && isSpec(next.urls) && typeof next.region === "string" && !next.urls[next.region]) problems.push(`step ${step} ${node.label}: urls: the option ${opt.id} has no sign-up page for ${next.region}`);
+    return { ...node, attributes: { ...attributes, settings: next } };
   });
   if (problems.length || asked.size) {
     const parts = [...problems, ...[...asked].map(q => `the creator has not answered "${q}"`)];
     return { ok: false, problem: `These settings cannot be filled: ${parts.join("; ")}. Ask each question once, and give each answer in answers under the question's own words.`, questions: [...asked] };
   }
   const source = profileRecord?.version ? { record_id: profileRecord.record_id ?? profileRecord.version.record_id, version_id: profileRecord.version.version_id } : null;
-  const out = { ...payload, model_kind: "proposed_target", graph: { ...payload.graph, nodes: nodes.map(n => n.type === "routine" && source ? { ...n, attributes: { ...n.attributes, filled_from: source } } : n) } };
-  return { ok: true, payload: out, filled };
+  const title = opt ? `Signing up for ${opt.system}` : null;
+  const named = n => (opt ? { ...n, label: title, attributes: { ...n.attributes, name: `sign-up-${opt.id}`, option: opt.id } } : n);
+  const out = { ...payload, model_kind: "proposed_target", graph: { ...payload.graph, edges, nodes: nodes.map(n => n.type === "routine" ? named(source ? { ...n, attributes: { ...n.attributes, filled_from: source } } : n) : n) } };
+  return { ok: true, payload: out, filled, ...(title ? { title } : {}) };
 }
 
 /** The channels a brand may sell through, as the brand interview saves them on the business node. */

@@ -1,12 +1,12 @@
 {
  "title": "Stack catalogue",
- "description": "Big Puffin's catalogue of the systems a new product brand runs on, in the UK and the US: one or more options for each part of the stack, with the brands each suits, its costs as its vendor publishes them and the day they were read. Big Puffin's stack skill recommends from it alone.",
- "reviewed_on": "2026-11-27",
+ "description": "Big Puffin's catalogue of the systems a new product brand runs on, in the UK and the US: one or more options for each part of the stack, with the brands each suits, its costs as its vendor publishes them and the day they were read. Big Puffin's stack skill recommends from it alone. Big Puffin has no partnership with any vendor here, and is paid by none.",
+ "reviewed_on": "2026-11-30",
  "review_every": "quarter",
  "approval": {
   "by": "Big Puffin's owner",
-  "on": "2026-11-28",
-  "note": "Approved for UK and US product brands."
+  "on": "2026-11-30",
+  "note": "Approved for UK and US product brands, with each option's own sign-up page (plan 296)."
  },
  "product_kinds": [
   "apparel",
@@ -109,7 +109,14 @@
    "read_on": "2026-11-27",
    "source": "https://www.shopify.com/uk/pricing",
    "connector": "shopify",
-   "sign_up": "Sign-up: Shopify",
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "UK": "https://www.shopify.com/uk/free-trial"
+    },
+    "account": "store",
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -141,7 +148,14 @@
    "read_on": "2026-11-27",
    "source": "https://www.shopify.com/uk/pricing",
    "connector": "shopify",
-   "sign_up": "Sign-up: Shopify",
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "UK": "https://www.shopify.com/uk/free-trial"
+    },
+    "account": "store",
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -173,7 +187,13 @@
    "read_on": "2026-11-27",
    "source": "https://www.squarespace.com/pricing",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "UK": "https://www.squarespace.com/templates/get-started"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -205,7 +225,14 @@
    "read_on": "2026-11-27",
    "source": "https://www.shopify.com/pricing",
    "connector": "shopify",
-   "sign_up": "Sign-up: Shopify",
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "US": "https://www.shopify.com/free-trial"
+    },
+    "account": "store",
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -237,7 +264,14 @@
    "read_on": "2026-11-27",
    "source": "https://www.shopify.com/pricing",
    "connector": "shopify",
-   "sign_up": "Sign-up: Shopify",
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "US": "https://www.shopify.com/free-trial"
+    },
+    "account": "store",
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -269,7 +303,13 @@
    "read_on": "2026-11-27",
    "source": "https://woocommerce.com/pricing/",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "US": "https://woocommerce.com/start/"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false,
    "note": "Needs a web host and someone to keep the site up to date."
   },
@@ -303,7 +343,13 @@
    "read_on": "2026-11-27",
    "source": "https://www.shopify.com/uk/pricing",
    "connector": "shopify",
-   "sign_up": null,
+   "sign_up": {
+    "kind": "setting",
+    "urls": {
+     "UK": "https://admin.shopify.com/settings/payments"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false,
    "note": "Only with a Shopify store. Without it, Shopify adds 2% to each sale on Basic.",
    "needs": {
@@ -341,7 +387,13 @@
    "read_on": "2026-11-27",
    "source": "https://stripe.com/gb/pricing",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "UK": "https://dashboard.stripe.com/register"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -374,7 +426,13 @@
    "read_on": "2026-11-27",
    "source": "https://www.paypal.com/uk/business/paypal-business-fees",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "UK": "https://www.paypal.com/uk/business/open-business-account"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -407,7 +465,13 @@
    "read_on": "2026-11-27",
    "source": "https://www.shopify.com/pricing",
    "connector": "shopify",
-   "sign_up": null,
+   "sign_up": {
+    "kind": "setting",
+    "urls": {
+     "US": "https://admin.shopify.com/settings/payments"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false,
    "note": "Only with a Shopify store. Without it, Shopify adds 2% to each sale on Basic.",
    "needs": {
@@ -445,7 +509,13 @@
    "read_on": "2026-11-27",
    "source": "https://stripe.com/pricing",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "US": "https://dashboard.stripe.com/register"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -478,7 +548,13 @@
    "read_on": "2026-11-27",
    "source": "https://www.paypal.com/us/business/paypal-business-fees",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "US": "https://www.paypal.com/us/business/open-business-account"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -509,7 +585,13 @@
    "read_on": "2026-11-27",
    "source": "https://fulfillable.co.uk/pricing/",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "enquiry",
+    "urls": {
+     "UK": "https://fulfillable.co.uk/get-started/"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false,
    "warehouse_system": null
   },
@@ -543,7 +625,13 @@
    "read_on": "2026-11-27",
    "source": "https://huboo.com/fulfilment/fulfilment-costs/",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "UK": "https://client.huboo.uk/register/account"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false,
    "warehouse_system": null
   },
@@ -575,7 +663,14 @@
    "read_on": "2026-11-27",
    "source": "https://farfill.com/",
    "connector": "farfill",
-   "sign_up": "Sign-up: Farfill",
+   "sign_up": {
+    "kind": "enquiry",
+    "urls": {
+     "UK": "https://farfill.com/contact"
+    },
+    "account": "kitting",
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false,
    "note": "Kitting and co-packing, such as gift sets and subscription boxes, beside fulfilment.",
    "warehouse_system": "Farfill"
@@ -608,7 +703,13 @@
    "read_on": "2026-11-27",
    "source": "https://www.shipbob.com/pricing/",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "enquiry",
+    "urls": {
+     "US": "https://www.shipbob.com/quote/"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false,
    "warehouse_system": null
   },
@@ -640,7 +741,13 @@
    "read_on": "2026-11-27",
    "source": "https://www.shipmonk.com/pricing",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "enquiry",
+    "urls": {
+     "US": "https://www.shipmonk.com/get-a-quote"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false,
    "warehouse_system": null
   },
@@ -672,7 +779,13 @@
    "read_on": "2026-11-27",
    "source": "https://www.royalmail.com/sending/uk/tracked-48",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "UK": "https://auth.parcel.royalmail.com/register"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -704,7 +817,13 @@
    "read_on": "2026-11-27",
    "source": "https://www.evri.com/our-services/our-prices",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "enquiry",
+    "urls": {
+     "UK": "https://www.evri.com/business/enquiry-form/business-details"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -737,7 +856,13 @@
    "read_on": "2026-11-27",
    "source": "https://www.parcel2go.com/",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "UK": "https://www.parcel2go.com/auth/register"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -769,7 +894,13 @@
    "read_on": "2026-11-27",
    "source": "https://pe.usps.com/text/dmm300/Notice123.htm",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "US": "https://reg.usps.com/entreg/RegistrationAction_input"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false,
    "note": "Bought through a shipping app that charges no monthly fee."
   },
@@ -802,7 +933,13 @@
    "read_on": "2026-11-27",
    "source": "https://www.shipstation.com/pricing/",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "US": "https://www.shipstation.com/start-a-free-trial/"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -834,7 +971,13 @@
    "read_on": "2026-11-27",
    "source": "https://goshippo.com/pricing",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "US": "https://apps.goshippo.com/join"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -866,7 +1009,13 @@
    "read_on": "2026-11-27",
    "source": "https://www.alibaba.com/",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "UK": "https://accounts.alibaba.com/register/register.htm"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false,
    "note": "Its page also offers a US $199 a year plan, without saying who it is for."
   },
@@ -899,7 +1048,13 @@
    "read_on": "2026-11-27",
    "source": "https://www.alibaba.com/",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "US": "https://accounts.alibaba.com/register/register.htm"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false,
    "note": "Its page also offers a US $199 a year plan, without saying who it is for."
   },
@@ -932,7 +1087,13 @@
    "read_on": "2026-11-27",
    "source": "https://www.xero.com/uk/pricing-plans/",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "UK": "https://www.xero.com/uk/signup/ignite/"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -964,7 +1125,13 @@
    "read_on": "2026-11-27",
    "source": "https://quickbooks.intuit.com/uk/pricing/",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "UK": "https://quickbooks.intuit.com/uk/pricing/"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -996,7 +1163,13 @@
    "read_on": "2026-11-27",
    "source": "https://www.freeagent.com/pricing/",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "UK": "https://signup.freeagent.com/signup"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -1027,7 +1200,13 @@
    "read_on": "2026-11-27",
    "source": "https://www.xero.com/us/pricing-plans/",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "US": "https://www.xero.com/us/signup/early/"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -1059,7 +1238,13 @@
    "read_on": "2026-11-27",
    "source": "https://quickbooks.intuit.com/pricing/",
    "connector": null,
-   "sign_up": null,
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "US": "https://quickbooks.intuit.com/pricing/"
+    },
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -1090,7 +1275,14 @@
    "read_on": "2026-11-27",
    "source": "https://slack.com/intl/en-gb/pricing",
    "connector": "slack",
-   "sign_up": "Sign-up: Slack",
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "UK": "https://slack.com/intl/en-gb/get-started"
+    },
+    "account": "team",
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -1122,7 +1314,14 @@
    "read_on": "2026-11-27",
    "source": "https://slack.com/intl/en-gb/pricing",
    "connector": "slack",
-   "sign_up": "Sign-up: Slack",
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "UK": "https://slack.com/intl/en-gb/get-started"
+    },
+    "account": "team",
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -1153,7 +1352,14 @@
    "read_on": "2026-11-27",
    "source": "https://slack.com/pricing",
    "connector": "slack",
-   "sign_up": "Sign-up: Slack",
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "US": "https://slack.com/get-started"
+    },
+    "account": "team",
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   },
   {
@@ -1185,7 +1391,14 @@
    "read_on": "2026-11-27",
    "source": "https://slack.com/pricing",
    "connector": "slack",
-   "sign_up": "Sign-up: Slack",
+   "sign_up": {
+    "kind": "account",
+    "urls": {
+     "US": "https://slack.com/get-started"
+    },
+    "account": "team",
+    "read_on": "2026-11-30"
+   },
    "referral_fee": false
   }
  ]
