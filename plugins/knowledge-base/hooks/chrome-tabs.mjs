@@ -9,24 +9,13 @@
 // refuses a tab last seen at a Supabase address, and one never seen. A tab noted at a Supabase address keeps it until
 // tabs_context_mcp shows it elsewhere. After a call that can change a page the note is stale, and every call but
 // tabs_context_mcp is refused until its result, since a page can move after the call returns. Another agent's result passes through, and the result is never changed.
-// For every agent and session, it also keeps the secret fields and consent boxes a read_page or find result names, as
-// chrome-fields.mjs says.
 import { stdin } from "node:process";
 import { AGENTS, changeChromeTabs, chromeTabsAfter, chromeTabsSeen } from "./agent-tools.mjs";
-import { chromeFieldsAfter, readFieldNote, saveFieldNote } from "./chrome-fields.mjs";
 
 let text = "";
 for await (const chunk of stdin) text += chunk;
 let call;
 try { call = JSON.parse(text); } catch { process.exit(0); }
-// Every agent's and session's result: the secret fields and consent boxes it names, as chrome-fields.mjs keeps them.
-try {
-  const session = call?.session_id ?? "none";
-  const name = String(call?.tool_name ?? "").split("__")[2];
-  const note = readFieldNote(session);
-  const next = chromeFieldsAfter(note, name, call?.tool_input, call?.tool_response, chromeTabsSeen(call?.tool_response));
-  if (next !== note) saveFieldNote(session, next);
-} catch {}
 if (!Object.hasOwn(AGENTS, call?.agent_type ?? "")) process.exit(0);
 // A result with no Tab Context still marks the note stale after a call that can change a page.
 const seen = chromeTabsSeen(call?.tool_response);
