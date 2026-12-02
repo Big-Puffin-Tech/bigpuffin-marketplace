@@ -24,9 +24,7 @@
 // connector's, before any call to it. The marks a Supabase tool's call puts on its id stay.
 //
 // Every agent and session is refused the calls loginCall names, which open or save a shared login's password, and the
-// calls connectorWriteCall names, which only Big Puffin's connector makes for its system connectors. Every agent and
-// session is also refused typing into a web page's secret field, and ticking its consent box, with Claude in Chrome, as
-// chrome-fields.mjs says.
+// calls connectorWriteCall names, which only Big Puffin's connector makes for its system connectors.
 //
 // The hook changes no call's input.
 import { closeSync, existsSync, lstatSync, openSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -34,7 +32,6 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { argv, env, stdin, stdout } from "node:process";
 import { saveSessionFolders } from "../mcp/lib/code.mjs";
-import { chromeFieldsBefore, readFieldNote, saveFieldNote } from "./chrome-fields.mjs";
 import { fileURLToPath } from "node:url";
 
 // The knowledge-base server's tools, as Claude Code names a plugin's server: plugin_<plugin>_<server>.
@@ -641,8 +638,6 @@ if (argv[1] && real(fileURLToPath(import.meta.url)) === real(argv[1])) {
     try { call = JSON.parse(text); } catch { deny("The knowledge-base plugin's agent-tools hook could not read the tool call."); }
     const tool = String(call?.tool_name ?? "");
     const who = AGENTS[call?.agent_type]?.name;
-    // A step button's click is put to the person in Claude Code's prompt, once every other rule has let the call through.
-    let chromeAsk = null;
     // A skill's own file is read with no look at the transcript.
     if (who && tool === "Read" && readAllowed(call?.tool_input?.file_path)) process.exit(0);
     if (who && (["Read", "Glob", "Grep"].includes(tool) || tool === `mcp__${SERVER}__copy_to_agent_folder`)) {
@@ -656,20 +651,10 @@ if (argv[1] && real(fileURLToPath(import.meta.url)) === real(argv[1])) {
         deny(`The ${who} copies into the agent folder only a file in ${folders}. A folder added during a session is copied from in a new session.`);
     }
     const [, server = "", ...rest] = tool.split("__"), name = rest.join("__");
-    // Every agent and session: no secret typed into a web page, and no consent box ticked, with Claude in Chrome. Checked
-    // before the tab note is marked, so a refused call leaves the note as it was.
-    const checkFields = () => {
-      const session = call?.session_id ?? "none";
-      const fields = chromeFieldsBefore(readFieldNote(session), name, call?.tool_input);
-      if (fields.refused) deny(`The ${who ?? "agent"} ${fields.refused}`);
-      try { saveFieldNote(session, fields.note); } catch {}
-      if (fields.ask) chromeAsk = `Your ${who ?? "agent"} ${fields.ask}`;
-    };
 
     if (who && (tool === "Write" || tool === "Edit") && settingsWrite(call?.tool_input?.file_path)) deny(`The ${who} ${SETTINGS_WRITE_REFUSED}`);
     if (loginCall(server, server ? name : tool, call?.tool_input)) deny(LOGIN_REFUSED);
     if (connectorWriteCall(server, server ? name : tool, call?.tool_input)) deny(CONNECTOR_WRITE_REFUSED);
-    // Every agent and session: no secret typed into a web page, and no consent box ticked, with Claude in Chrome.
     // Both agents' calls mark a desktop id as Supabase's, and both are held by the marks. Only the assistant
     // is asked to agree to a connector.
     const marking = AGENTS[call?.agent_type] && tool.startsWith("mcp__") ? connectorState(call?.session_id ?? "none") : null;
@@ -706,7 +691,6 @@ if (argv[1] && real(fileURLToPath(import.meta.url)) === real(argv[1])) {
       const ids = chromeTabIds(call?.tool_input);
       if (ids.some(id => chromeTabRefused(tabs[id]))) deny(`The ${who} ${CHROME_TAB_REFUSED}`);
       if (ids.some(id => typeof tabs[id] !== "string")) deny(`The ${who} ${CHROME_TAB_UNSEEN}`);
-      checkFields();
       // The note is checked for staleness and marked before the call runs, under its lock, so two calls made at once never
       // both pass a fresh note. A note that cannot be locked or saved refuses the call.
       let staleNow = false, saved = null;
@@ -719,8 +703,6 @@ if (argv[1] && real(fileURLToPath(import.meta.url)) === real(argv[1])) {
       if (staleNow) deny(`The ${who} ${CHROME_STALE}`);
       if (saved === null) deny(`The ${who} works in Chrome only while its tab note can be saved, in ${chromeTabs(call?.session_id ?? "none").file}.`);
     }
-    // A step button's click is put to the person in Claude Code's prompt, once every other rule has let the call through.
-    if (!who && server === CHROME) checkFields();
     const connector = state ? connectorOf(server, name, state.marked) : null;
     if (connector && !state.agreed.includes(connector))
       ask(`Your ${who} asks to use your ${labelOf(server, name, state.names)}, for ${name}. Allow this once to agree for the rest of this session; deny it to keep ${labelOf(server, name, state.names).replace(/ (connector|plugin)$/, "")} closed to your ${who}.`);
@@ -732,7 +714,6 @@ if (argv[1] && real(fileURLToPath(import.meta.url)) === real(argv[1])) {
     }
     if (tool === START_SESSION && who)
       ask(`Your ${who} asks to start a new session on ${startSessionFolder(call?.tool_input)}, with this first message, in full: ${JSON.stringify(call.tool_input.prompt)}. Allow it to start that session.`);
-    if (chromeAsk) ask(chromeAsk);
     process.exit(0);
   } catch (err) {
     deny(`The knowledge-base plugin's agent-tools hook failed: ${err instanceof Error ? err.message : err}`);
