@@ -24,7 +24,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { ACTOR_FILE } from "../mcp/lib/actor-file.mjs";
+import { ACTOR_FILE, FOLDER_MARK } from "../mcp/lib/actor-file.mjs";
 import { PROJECT_REF, refreshSession } from "../mcp/lib/session.mjs";
 import { removeFolder } from "./sync.mjs";
 import { MARKETPLACE_NAME } from "./releases.mjs";
@@ -100,7 +100,7 @@ async function signOut(file) {
 /** Big Puffin's own plugins, whose agents a folder bigpuffin setup made names, under their old names and
  * their new ones, knowledge-base and assistant. A business's workflow plugins are the others
  * installed from the bigpuffin marketplace. */
-export const BIGPUFFIN_PLUGINS = ["business-analyst", "assistant", "knowledge-base", "assistant", "knowledge-base"];
+export const BIGPUFFIN_PLUGINS = ["business-analyst", "assistant", "knowledge-base", "assistant", "knowledge-base", "whatsapp"];
 
 /** The local folder a file:// git source names, or null. */
 function sourceFolder(url) {
@@ -224,11 +224,13 @@ export function clearClaude(configDir) {
   return gone;
 }
 
-/** Deletes a folder's actor file and the agent key in its .claude/settings.json. Returns what it deleted. */
+/** Deletes a folder's actor file, its folder mark and the agent key in its .claude/settings.json. Returns what it deleted. */
 function clearFolder(folder) {
   const gone = [];
-  const actor = join(folder, ACTOR_FILE);
-  if (there(actor)) { rmSync(actor, { force: true }); gone.push(actor); }
+  for (const name of [ACTOR_FILE, FOLDER_MARK]) {
+    const file = join(folder, name);
+    if (there(file)) { rmSync(file, { force: true }); gone.push(file); }
+  }
   const file = join(folder, ".claude", "settings.json");
   const settings = readJson(file);
   if (settings && typeof settings === "object" && !Array.isArray(settings) && "agent" in settings) {

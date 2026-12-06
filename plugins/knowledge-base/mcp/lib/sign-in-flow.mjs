@@ -172,14 +172,15 @@ export async function signIn({ project, email: given, url: knownUrl, key: knownK
  * folder, asks the owner's name, email and the password they choose, twice, and sends them with the code to the
  * okb-setup hosted function, which makes their Auth user. Then it signs in with that password, saves the session
  * and the folder's actor file, and deletes the code file. The password goes only to the project. inSetup is true when
- * bigpuffin setup --owner runs it, and goes on with setup itself.
+ * bigpuffin setup --owner runs it, and goes on with setup itself. `signedIn(folder)` runs once the folder is signed in,
+ * before the last line.
  */
-export async function ownerSignIn({ url: knownUrl, key, folder, inSetup = false }, ask, say) {
+export async function ownerSignIn({ url: knownUrl, key, folder, inSetup = false, signedIn = () => {} }, ask, say) {
   const url = projectUrl(knownUrl);
   const codeFile = join(folder, OWNER_CODE_FILE);
   let code;
   try { code = readFileSync(codeFile, "utf-8").trim(); } catch { code = ""; }
-  if (!code) throw new Error(`${folder} holds no sign-in code. Ask your business analyst to carry on with setup.`);
+  if (!code) throw new Error(`${folder} holds no sign-in code. Ask your assistant to carry on with setup.`);
   const ref = refFromUrl(url) ?? await ask("Project reference: ");
   if (!PROJECT_REF.test(ref)) throw new Error(`${ref} is not a project reference.`);
   say("Choose your own sign-in to your business's Big Puffin knowledge base. Your password goes only to your business's Supabase project.");
@@ -206,15 +207,16 @@ export async function ownerSignIn({ url: knownUrl, key, folder, inSetup = false 
   writeSession(ref, email, { projectRef: ref, url, publishableKey: key, email, refreshToken: session.body.refresh_token });
   writeActorFile(folder, { projectRef: ref, email });
   rmSync(codeFile, { force: true });
-  // Big Puffin's one-time codes that okb-setup could not send to Big Puffin, for the business analyst's summary to give
+  // Big Puffin's one-time codes that okb-setup could not send to Big Puffin, for the assistant's summary to give
   // the owner, readable by the owner alone. An empty list is saved too: every code reached Big Puffin.
   if (Array.isArray(made.bigpuffin_codes)) {
     const file = join(folder, BIGPUFFIN_CODE_FILE);
     writeFileSync(file, `${JSON.stringify(made.bigpuffin_codes)}\n`, { mode: 0o600 });
     try { chmodSync(file, 0o600); } catch {}
   }
+  await signedIn(folder);
   // Run by bigpuffin setup --owner, setup goes on in the same run, so the owner is not sent back yet.
-  say(inSetup ? `Signed in as ${email}.` : `Signed in as ${email}. Go back to your business analyst and type: done`);
+  say(inSetup ? `Signed in as ${email}.` : `Signed in as ${email}. Go back to your assistant and type: done`);
   return email;
 }
 

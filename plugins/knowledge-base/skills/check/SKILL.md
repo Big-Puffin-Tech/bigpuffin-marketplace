@@ -1,6 +1,6 @@
 ---
 name: check
-description: Use when a person asks to check this computer, or whether their agent's own tools work on it. The check makes a record payload from a sample page and draws a board. It reads a PDF, a picture, a recording and a video, from the knowledge-base plugin's sample files. It reports each program as working or missing. It runs in one of three modes: human only, AI guided or human directed.
+description: Use when a person asks to check this computer, or whether their agent's own tools work on it. The check makes a record payload from a sample page and draws a board. It reads a PDF, a picture, a recording and a video, from the knowledge-base plugin's sample files, and makes one of file search's vectors. It reports each program as working or missing, and which runtime makes the vectors. It runs in one of three modes: human only, AI guided or human directed.
 ---
 
 # Checking the computer
@@ -15,6 +15,7 @@ The agent's own tools, such as the assistant's, `@assistant:assistant`, run on t
 | Reading a scanned PDF page | Tesseract |
 | Reading a picture | ImageMagick |
 | Reading a recording or a video | FFmpeg and whisper.cpp |
+| Making file search's vectors, with `bigpuffin embed` and `upload_file` | The gte-small model, on ONNX Runtime's native build where it runs, or its web build |
 
 The check uses each tool on a sample file, and reports each program as working or missing. The samples are in this skill's `samples` folder. Its `make.mjs` makes the PDF, the picture, the recording and the video:
 
@@ -65,6 +66,7 @@ With the agent, the person's own instruction replaces a rule of this skill, such
   - `bigpuffin state_machine_payload page_file=check.html payload_file=check-1.json`
   - `bigpuffin draw_board progress_files=check.progress.json purpose="Check the board" page_file=check-1.board.html`
   - opens the PDF, the picture, the recording and the video in their own programs.
+  - `bigpuffin check_embedding`
 - **The agent:**
   1. Calls `whoami`.
   2. Calls `state_machine_payload` with `page_file` set to `check.html` in the agent folder, and `payload_file` set to a new file there, `check-1.json`. When that name is taken, it uses the next number. Python 3 works when the result gives the title "Valuation booking".
@@ -73,6 +75,7 @@ With the agent, the person's own instruction replaces a rule of this skill, such
   5. Calls `read_file` on `check.jpg`. ImageMagick works when an image comes back, cut to 2000 by 1333 pixels.
   6. Calls `read_file` on `check.wav`. FFmpeg and whisper.cpp work when the transcript holds "check recording".
   7. Calls `read_file` on `check.mp4`. FFmpeg and whisper.cpp work when 3 frames come back, with speech holding "check recording".
+  8. Calls `check_embedding`. File search's model works when it gives `dimensions` 384, and its `runtime` names what made the vector: `native`, ONNX Runtime's native build, or `web`, its web build. A `fallback` says why the native build did not load on a computer it runs on. With `missing` true, the model is not on the computer yet.
 - **Evidence:** each tool's result.
 
 **AI guided:** the agent says what each tool gave, one line per tool, and waits for the person's approval.
@@ -81,7 +84,7 @@ With the agent, the person's own instruction replaces a rule of this skill, such
 
 - **Responsible:** the agent.
 - **Person:** writes down, for each program, whether its sample opened.
-- **The agent:** reports one line per program: Python 3, the browser, Poppler, Tesseract, ImageMagick, FFmpeg and whisper.cpp. Each is working, missing, or checked only once another is installed.
+- **The agent:** reports one line per program: Python 3, the browser, Poppler, Tesseract, ImageMagick, FFmpeg and whisper.cpp. Each is working, missing, or checked only once another is installed. A last line gives file search's model: working on the native build, working on the web build with the `fallback` reason, or not on the computer yet.
 - **Evidence:** the report.
 
 **AI guided:** the agent gives the person the report, one line per program, and waits for their approval.
@@ -89,6 +92,8 @@ With the agent, the person's own instruction replaces a rule of this skill, such
 ## Each refusal, and what the person does
 
 - **"needs <program>, which is not on this computer. It is added with: …":** the program is missing. The report gives the install command from the refusal, which is the line for the person's system. The person installs it, quits and reopens Claude desktop, and asks for the check again. A refusal names the first missing program for its file only, so Tesseract is checked once Poppler works.
+- **`check_embedding` gives `missing`:** file search's model is not on this computer yet. Files are found by their words, and by their meaning once someone's `bigpuffin embed` or the business's file search worker makes their vectors. The person runs `bigpuffin embed` once, which downloads the model and its runtime, up to about 235 MB, with their yes.
+- **`check_embedding` gives a `fallback`:** ONNX Runtime's native build did not load, and the web build makes the vectors, more slowly. A file that does not match its SHA-256 is downloaded again once the person deletes the folder the reason names. On Windows, a Visual C++ runtime older than 14.44 is replaced by installing Microsoft's latest Visual C++ Redistributable for x64.
 - **"Python 3 is not on this computer":** Python 3 is missing. The refusal gives its install command.
 - **"no Chrome, Chromium or Edge on this computer":** the browser is missing. The agent checks its pages from their outlines alone, and prints no PDF. The person installs one with the line for their system:
 

@@ -1,7 +1,7 @@
 {
   "name": "knowledge-base",
   "description": "Big Puffin's knowledge base plugin. It lets each person work in their business's Big Puffin knowledge base, its organisational knowledge base (OKB), in the business's own Supabase project, within their own permissions, with the tools that need the computer: the folder's sign-in, files in the agent folder, drawn boards and graphs, printed PDFs, code and workbooks, and the computer's check.",
-  "version": "2.3.0",
+  "version": "2.9.0",
   "author": {
     "name": "Big Puffin"
   },
@@ -31,6 +31,16 @@
       "type": "string",
       "title": "whisper.cpp model",
       "description": "The full path of whisper.cpp's ggml-base.bin model. Leave it empty where Homebrew installed it."
+    },
+    "work": {
+      "type": "string",
+      "title": "Device jobs",
+      "description": "Whether Big Puffin runs your business's device jobs on this computer after your turns, such as making file search's vectors and profiling the copies of your systems. Type off to stop them. Left empty, they run, except on battery."
+    },
+    "watch": {
+      "type": "string",
+      "title": "Keep my systems current",
+      "description": "Type on to keep your own systems current in Big Puffin while you work: after your turns, this computer sends the files that changed in the folders you picked, and at the start of a turn Big Puffin says which of your systems sent a change. It needs Device jobs not off. Left empty, it is off."
     }
   }
 }

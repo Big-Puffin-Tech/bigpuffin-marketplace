@@ -11,6 +11,10 @@
 //   node bigpuffin.mjs sign-in --join --url <project URL> --key <publishable key> [--email <email>] [--folder <folder>]
 //   node bigpuffin.mjs sync [--project <ref> --email <email>] [--into <local folder>]
 //   node bigpuffin.mjs embed [--project <ref> --email <email>]
+//   node bigpuffin.mjs work [--project <ref> --email <email>]
+//   node bigpuffin.mjs query <query as JSON, or @file> [--project <ref> --email <email>]
+//   node bigpuffin.mjs to-parquet --source <source> --object <object> <file.jsonl> ... [--date <field>] [--key <field>] [--project <ref> --email <email>]
+//   node bigpuffin.mjs export [--to <folder>] [--project <ref> --email <email>]
 //   node bigpuffin.mjs connector-settings --url <project URL> --slug <slug>
 //   node bigpuffin.mjs redeploy <function> [<function> ...] [--folder <folder>]
 //   node bigpuffin.mjs uninstall [--yes] [--remove-work]
@@ -19,7 +23,10 @@
 // A folder works in one client's project as one person. sign-in run in a folder with an actor file,
 // .okb-actor.json, signs in again as the file's person, with the project's address and key saved at
 // the first sign-in. sync installs the newest release of the business's plugins from OKB's Plugins
-// scope, as sync.mjs describes. embed makes file search's vectors on this computer, as embed.mjs describes. uninstall takes Big Puffin's install off the computer and keeps the person's
+// scope, as sync.mjs describes. embed makes file search's vectors on this computer, as embed.mjs describes. work runs the
+// business's device jobs on this computer, as work.mjs describes; query and to-parquet read and write a source's copies
+// with DuckDB, as query.mjs describes; export writes every record the person may read to a folder here as Markdown, as
+// lib/export-markdown.mjs describes. uninstall takes Big Puffin's install off the computer and keeps the person's
 // folders, as uninstall.mjs describes. connector-settings makes the five settings Big Puffin's connector needs in the
 // project, with a Supabase access token typed at its own hidden prompt, as connector-settings.mjs describes. redeploy
 // deploys named Big Puffin hosted functions again, from Big Puffin's connector, as an administrator, as redeploy.mjs describes. --folder signs in as --email and writes that folder's actor file, so a session
@@ -49,6 +56,10 @@ import { uninstall, UNINSTALL_USAGE } from "./uninstall.mjs";
 import { connectorSettings, CONNECTOR_SETTINGS_USAGE } from "./connector-settings.mjs";
 import { redeploy, REDEPLOY_USAGE } from "./redeploy.mjs";
 import { EMBED_USAGE, runEmbed } from "./embed.mjs";
+import { driftHandler, embedHandler, matchHandler, profileHandler, runWork, WORK_USAGE } from "./work.mjs";
+import { keepCurrent, watchSender } from "./watch.mjs";
+import { QUERY_USAGE, runQuery, toParquet, TO_PARQUET_USAGE } from "./query.mjs";
+import { EXPORT_USAGE, exportMarkdown } from "./lib/export-markdown.mjs";
 import { loadModel } from "../mcp/lib/embedding.mjs";
 
 export const USAGE = `Usage: node bigpuffin.mjs setup [--folder <folder>] --email <email> [--url <project URL> --key <publishable key>] [--agent <plugin>:<agent>] [--new-password | --join]
@@ -59,6 +70,10 @@ export const USAGE = `Usage: node bigpuffin.mjs setup [--folder <folder>] --emai
        node bigpuffin.mjs sign-in --join --url <project URL> --key <publishable key> [--email <email>] [--folder <folder>]
        node bigpuffin.mjs sync [--project <ref> --email <email>] [--into <local folder>]
        node bigpuffin.mjs embed [--project <ref> --email <email>]
+       node bigpuffin.mjs work [--project <ref> --email <email>]
+       node bigpuffin.mjs query <query as JSON, or @file> [--project <ref> --email <email>]
+       node bigpuffin.mjs to-parquet --source <source> --object <object> <file.jsonl> ... [--date <field>] [--key <field>] [--project <ref> --email <email>]
+       node bigpuffin.mjs export [--to <folder>] [--project <ref> --email <email>]
        node bigpuffin.mjs connector-settings --url <project URL> --slug <slug>
        node bigpuffin.mjs redeploy <function> [<function> ...] [--folder <folder>]
        node bigpuffin.mjs uninstall [--yes] [--remove-work]
@@ -67,14 +82,16 @@ export const USAGE = `Usage: node bigpuffin.mjs setup [--folder <folder>] --emai
 setup sets up a folder for one person in their business's OKB: the folder, ~/bigpuffin unless --folder
 names another, where the person puts files for their agent and the agent keeps its work, the agent
 the folder works with, its plugin, and the person's sign-in. With --owner, it sets up the owner's folder for the
-business analyst, and sets Big Puffin up for the business in one run, through Supabase's Management API, with a Supabase
-access token typed at a hidden prompt. --folder-only makes the folder alone. node bigpuffin.mjs setup --help says more.
+assistant, and sets Big Puffin up for the business in one run, through Supabase's Management API, with a Supabase
+access token typed at a hidden prompt. --folder-only makes the folder alone. node bigpuffin.mjs setup
+--help says more.
 
 sign-in signs you in to your business's OKB and asks for your password. In a folder you signed in with
 before, it signs you in again as that folder's person. --folder signs you in as --email, and saves the
 folder's actor file: a session opened on that folder works as that email. The first sign-in asks for the project's address and publishable key, unless --url
 and --key give them. --owner is the business's owner's first sign-in, at the end of setup: it asks your name, your
-email and the password you choose, and makes your sign-in with the code setup left in the folder. --join is your first
+email and the password you choose, and makes your sign-in with the code setup left in the folder, then makes your work
+folder, with the assistant, signed in as you. --join is your first
 sign-in with the invitation code your administrator gave you: it asks the code and a password you choose. With an
 authenticator app on your account, sign-in asks for its six-digit code after your password. --second-factor adds an
 authenticator app: it prints the secret and the otpauth:// address to add to the app, and asks for a code from it.
@@ -84,6 +101,16 @@ signed in as you, and updates each plugin installed from it. node bigpuffin.mjs 
 
 embed makes the vectors file search compares a question with, on this computer, for the parts of your business's files
 that wait for one, signed in as you. The first run downloads the gte-small model, once. node bigpuffin.mjs embed --help says more.
+
+work runs your business's device jobs on this computer, one at a time, for up to 5 minutes: the jobs that need no
+Claude, such as making file search's vectors and profiling the copies of your systems. The knowledge-base plugin starts
+it after each of your turns. node bigpuffin.mjs work --help says more.
+
+query answers a question from a source's copies with DuckDB on this computer, and to-parquet writes JSON-lines files
+as Parquet in a source's folder. The first run downloads DuckDB once. node bigpuffin.mjs query --help says more.
+
+export writes every record you may read to a folder on this computer as Markdown, a folder for each scope.
+node bigpuffin.mjs export --help says more.
 
 connector-settings makes the five settings Big Puffin's connector needs in your business's Supabase project. It asks
 for a Supabase access token at a hidden prompt, and uses it once. node bigpuffin.mjs connector-settings --help says more.
@@ -261,6 +288,76 @@ export async function run({ project, email, name, args }, cwd = process.cwd(), h
   return JSON.parse(content.content[0].text);
 }
 
+/** The --project and --email of argv, and the words and other options left: { sign, words, options }. */
+function splitOptions(argv, named = []) {
+  const sign = [], words = [], options = {};
+  for (let i = 0; i < argv.length; i++) {
+    if (["--project", "--email", ...named].includes(argv[i])) {
+      if (argv[i + 1] === undefined) throw new Error(`${argv[i]} needs a value.`);
+      if (["--project", "--email"].includes(argv[i])) sign.push(argv[i], argv[i + 1]);
+      else options[argv[i].slice(2)] = argv[i + 1];
+      i++;
+    } else if (argv[i].startsWith("--")) throw new Error(`${argv[i]} is not an option.`);
+    else words.push(argv[i]);
+  }
+  return { sign, words, options };
+}
+
+/** The person a command that takes only --project and --email signs in as: their OKB function caller and Storage. */
+export function signedInTools(argv, usage, cwd = process.cwd(), home = homedir()) {
+  const options = parse(argv, cwd);
+  if (options.name !== undefined) throw new Error(`${options.name} is not an option. ${usage}`);
+  // The plugin's own settings name the sign-in once for a terminal.
+  if (options.project === undefined && !readActor(cwd) && process.env.SUPABASE_PROJECT_REF && process.env.SUPABASE_AUTH_EMAIL) {
+    options.project = process.env.SUPABASE_PROJECT_REF;
+    options.email = process.env.SUPABASE_AUTH_EMAIL;
+  }
+  const who = account(options.project, options.email, home, cwd);
+  const database = databaseTools({ ref: who.ref, email: who.email, agentFolder: cwd, defaultSchema: SCHEMA });
+  return { call: database.call, storage: database.storage, who };
+}
+
+/** bigpuffin work: device jobs run on this computer, as the signed-in person, with the lock in the folder. embed is
+ * registered first. Returns the exit code. */
+export async function workCommand(argv, cwd = process.cwd(), home = homedir(), io = {}) {
+  const { call, storage, who } = signedInTools(argv, WORK_USAGE, cwd, home);
+  const current = () => keepCurrent(cwd, { call, send: watchSender(who), email: who.email, say: io.say });
+  return runWork({ folder: cwd, call, keepCurrent: current, ...io, handlers: { embed: embedHandler(loadModel),
+    profile: profileHandler({ storage }), match: matchHandler({ storage }), drift: driftHandler({ storage }) } });
+}
+
+/** bigpuffin query: one query over a source's copies, as the signed-in person. Returns the answer, or { ok: false, problem }. */
+export async function queryCommand(argv, cwd = process.cwd(), home = homedir()) {
+  const { sign, words } = splitOptions(argv);
+  if (words.length !== 1) return { ok: false, problem: QUERY_USAGE };
+  let query;
+  const text = words[0].startsWith("@") ? readFileSync(resolve(cwd, words[0].slice(1)), "utf8") : words[0];
+  try { query = JSON.parse(text); } catch (err) { return { ok: false, problem: `The query is not JSON: ${err instanceof Error ? err.message : err}` }; }
+  const { call, storage } = signedInTools(sign, QUERY_USAGE, cwd, home);
+  return runQuery(query, { call, storage });
+}
+
+/** bigpuffin to-parquet: JSON-lines files written as Parquet into a source's folder, as the signed-in person. */
+export async function toParquetCommand(argv, cwd = process.cwd(), home = homedir()) {
+  const { sign, words, options } = splitOptions(argv, ["--source", "--object", "--date", "--key"]);
+  if (!options.source || !options.object || !words.length) return { ok: false, problem: TO_PARQUET_USAGE };
+  const files = words.map(f => resolve(cwd, f));
+  const missing = files.filter(f => !existsSync(f));
+  if (missing.length) return { ok: false, problem: `No such file: ${missing.join(", ")}` };
+  const { call, storage } = signedInTools(sign, TO_PARQUET_USAGE, cwd, home);
+  return toParquet({ source: options.source, object: options.object, files, date: options.date, key: options.key }, { call, storage });
+}
+
+/** bigpuffin export: every record the signed-in person may read, as Markdown in a folder here, okb-export-<today>
+ * unless --to names another. Returns the export's answer, or { ok: false, problem }. */
+export async function exportCommand(argv, cwd = process.cwd(), home = homedir(), say = () => {}, now = new Date()) {
+  const { sign, words, options } = splitOptions(argv, ["--to"]);
+  if (words.length) return { ok: false, problem: EXPORT_USAGE };
+  const folder = resolve(cwd, options.to ?? `okb-export-${now.toISOString().slice(0, 10)}`);
+  const { call } = signedInTools(sign, EXPORT_USAGE, cwd, home);
+  return exportMarkdown({ call, folder, now, say });
+}
+
 const real = file => { try { return realpathSync(file); } catch { return file; } };
 if (process.argv[1] && real(fileURLToPath(import.meta.url)) === real(resolve(process.argv[1]))) {
   if (process.argv[2] === "setup") {
@@ -297,6 +394,31 @@ if (process.argv[1] && real(fileURLToPath(import.meta.url)) === real(resolve(pro
     } catch (err) { process.stderr.write(`${err instanceof Error ? err.message : err}\n${EMBED_USAGE}\n`); process.exit(2); }
     const database = databaseTools({ ref: who.ref, email: who.email, agentFolder: process.cwd(), defaultSchema: SCHEMA });
     process.exitCode = await runEmbed({ call: database.call, loadModel });
+  } else if (process.argv[2] === "work") {
+    const words = process.argv.slice(3);
+    if (words.includes("--help") || words.includes("-h")) { process.stdout.write(`${WORK_USAGE}\n`); process.exit(0); }
+    try { process.exitCode = await workCommand(words, process.cwd(), homedir(), { say: line => process.stderr.write(`${line}\n`) }); }
+    catch (err) { process.stderr.write(`${err instanceof Error ? err.message : err}\n`); process.exitCode = 1; }
+  } else if (process.argv[2] === "query" || process.argv[2] === "to-parquet") {
+    const words = process.argv.slice(3);
+    const query = process.argv[2] === "query";
+    if (words.includes("--help") || words.includes("-h")) { process.stdout.write(`${query ? QUERY_USAGE : TO_PARQUET_USAGE}\n`); process.exit(0); }
+    let out;
+    try { out = await (query ? queryCommand : toParquetCommand)(words); }
+    catch (err) { out = { ok: false, problem: err instanceof Error ? err.message : String(err) }; }
+    if (out.ok === false) { process.stderr.write(`${out.problem}\n`); process.exitCode = 1; }
+    else process.stdout.write(`${JSON.stringify(out, null, 2)}\n`);
+  } else if (process.argv[2] === "export") {
+    const words = process.argv.slice(3);
+    if (words.includes("--help") || words.includes("-h")) { process.stdout.write(`${EXPORT_USAGE}\n`); process.exit(0); }
+    let out;
+    try { out = await exportCommand(words, process.cwd(), homedir(), line => process.stderr.write(`${line}\n`)); }
+    catch (err) { out = { ok: false, problem: err instanceof Error ? err.message : String(err) }; }
+    if (out.ok === false) { process.stderr.write(`${out.problem}\n`); process.exitCode = 1; }
+    else {
+      process.stdout.write(`Exported ${out.records} records from ${out.scopes} scopes to ${out.folder}.\n`);
+      if (out.failed.length) { process.stdout.write(`${out.failed.length} could not be read. README.md lists them.\n`); process.exitCode = 1; }
+    }
   } else if (process.argv[2] === "sync") {
     const words = process.argv.slice(3);
     if (words.includes("--help") || words.includes("-h")) { process.stdout.write(`${SYNC_USAGE}\n`); process.exit(0); }

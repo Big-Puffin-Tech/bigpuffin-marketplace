@@ -1,0 +1,10 @@
+{
+  "name": "whatsapp",
+  "version": "1.0.0",
+  "description": "Big Puffin's WhatsApp plugin. It reads your WhatsApp messages and saves the chats you choose in your private scope in Big Puffin, so Claude finds them through Big Puffin's file search. It links as a device by a code you type on your phone, and never sends a message, a reply, a reaction or a read receipt, because Meta bans numbers that send automated messages. The protocol's own delivery acknowledgements and an 'unavailable' presence remain.",
+  "author": {
+    "name": "Big Puffin"
+  },
+  "keywords": ["whatsapp", "messages", "bigpuffin", "read-only", "mcp"],
+  "license": "MIT"
+}

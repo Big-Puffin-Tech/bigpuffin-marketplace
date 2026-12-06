@@ -4,29 +4,34 @@
 .rc button, .rc select, .rc input { font: inherit; color: inherit; }
 .rc-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
 .rc-head h2, .rc-head h3 { margin: 0; flex: 1 1 240px; overflow-wrap: anywhere; }
-.rc-head h2 { font-size: 16px; }
-.rc-head h3 { font-size: 15px; }
+.rc-head h2 { font-size: 22px; line-height: 1.2; letter-spacing: -.01em; }
+.rc-head h3 { font-size: 18px; }
+.rc-head .bp-mark { align-self: center; }
 .rc-sub { color: var(--brand-muted); font-size: 13px; }
 .rc-refused { color: var(--color-text-danger, #b42318); overflow-wrap: anywhere; }
-.rc-btn { padding: 3px 12px; border: 1px solid var(--brand-rule); border-radius: 0; background: transparent; cursor: pointer; }
-.rc-btn.main { background: var(--brand-accent); color: var(--brand-on-accent); border-color: var(--brand-accent); }
+.rc .rc-btn { font-family: var(--brand-mono-font); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; padding: 5px 12px; border: 1px solid var(--brand-ink); border-radius: 0; background: transparent; cursor: pointer; }
+.rc .rc-btn.main { background: var(--brand-accent); color: var(--brand-on-accent); border-color: var(--brand-accent); }
 .rc-btn:disabled { opacity: .5; cursor: default; }
 .rc-btn[hidden] { display: none; }
 .rc-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
-.rc-filters label { display: grid; gap: 2px; font-size: 13px; color: var(--brand-muted); }
+.rc-filters label { display: grid; gap: 2px; font: 400 11px/1.4 var(--brand-mono-font); letter-spacing: .06em; text-transform: uppercase; color: var(--brand-muted); }
+.rc-filters label select, .rc-filters label input { font: 14px/1.4 var(--brand-body-font); letter-spacing: 0; text-transform: none; color: var(--brand-ink); }
 .rc-filters select, .rc-filters input { padding: 3px 6px; border: 1px solid var(--brand-rule); border-radius: 0; background: transparent; min-width: 0; }
 .rc-filters input { width: min(240px, 100%); }
-.rc-list { display: grid; gap: 6px; }
-.rc-item { display: grid; gap: 2px; width: 100%; text-align: left; border: 1px solid var(--brand-rule); border-radius: 0; padding: 6px 10px; background: var(--brand-surface); cursor: pointer; min-width: 0; }
-.rc-item b { font-weight: 600; overflow-wrap: anywhere; }
+.rc-list { display: grid; border-top: 1px solid var(--brand-rule); border-bottom: 1px solid var(--brand-rule); }
+.rc-item.bp-part { width: 100%; text-align: left; border: 0; border-top: 1px solid var(--brand-rule); border-radius: 0; padding: 10px 4px; background: transparent; cursor: pointer; }
+.rc-item.bp-part:first-child { border-top: 0; }
+.rc-item.bp-part:hover { background: var(--brand-surface); }
+.rc-item.bp-part > .bp-ic { grid-row: span 2; width: 28px; height: 28px; }
+.rc-item b { font: 400 17px/1.25 var(--brand-heading-font); overflow-wrap: anywhere; }
 .rc-panel { border-left: 3px solid var(--brand-accent); padding: 10px 12px; background: var(--brand-surface); display: grid; gap: 6px; }
 .rc-panel[hidden] { display: none; }
 .rc-panel p { margin: 0; }
 .rc-table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
 .rc-table th, .rc-table td { text-align: left; vertical-align: top; padding: 3px 6px; border-top: 1px solid var(--brand-rule); overflow-wrap: anywhere; white-space: pre-wrap; }
-.rc-table th { width: 32%; font-weight: 500; color: var(--brand-muted); }
+.rc-table th { width: 32%; font: 400 11px/1.5 var(--brand-mono-font); letter-spacing: .06em; text-transform: uppercase; color: var(--brand-muted); }
 .rc-links { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
-.rc-link { background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; text-align: left; }
+.rc .rc-link { background: none; border: 0; padding: 0; color: var(--brand-accent-text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: left; }
 @media (max-width: 560px) { .rc-table th { width: 40%; } }
 </style>
 <section class="rc">
@@ -46,14 +51,11 @@
 // kind, scope and words of the title. Each opens its fields and links in the panel, through card_record, and a link opens
 // the record it goes to. The shell gives it callTool and onNotice. Every value from OKB is escaped before it is drawn.
 
-function esc(v) {
-  return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
-}
+// esc, icon and textOf are the kit's.
 function $(id) { return document.getElementById(id); }
-function textOf(r) { return ((r && r.content) || []).map(function (c) { return c.text || ""; }).join(" "); }
-/** Runs one of the card's tools, and gives its data, or throws OKB's refusal. */
-function read(name, args, button) {
-  return callTool(name, args, button).then(function (r) {
+/** Runs one of the card's tools, and gives its data, or throws OKB's refusal. first takes the card's first read, when it has one. */
+function read(name, args, button, first) {
+  return (first ? callFirst : callTool)(name, args, button).then(function (r) {
     if (!r || r.isError) throw new Error(textOf(r) || "Big Puffin's connector gave nothing back.");
     return r.structuredContent || {};
   });
@@ -65,6 +67,8 @@ function full(iso) {
   return iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" }) : "";
 }
 var KINDS = { activity: "Activity", decision: "Decision", evidence: "Evidence", model: "Model" };
+/** Each kind's icon on its part. */
+var KIND_ICONS = { activity: "calendar", evidence: "note", decision: "message", model: "folder" };
 var STATES = { pending: "Pending", in_progress: "In progress", paused: "Paused", completed: "Completed", cancelled: "Cancelled" };
 function counted(n, noun) { return n + " " + noun + (n === 1 ? "" : "s"); }
 /** A field's name as words: forecast_start_at as Forecast start at. */
@@ -129,7 +133,7 @@ function wireRecords(container, panel) {
 var count = 0, page = null;
 
 function row(r) {
-  return '<button class="rc-item" data-open="' + esc(r.record_id) + '"><b>' + esc(r.title) + '</b><span class="rc-sub">' +
+  return '<button class="rc-item bp-part" data-open="' + esc(r.record_id) + '">' + icon(KIND_ICONS[r.kind] || "dot") + "<b>" + esc(r.title) + '</b><span class="rc-sub">' +
     esc([KINDS[r.kind] || r.kind, r.scope_name, "version " + r.version_number, "saved " + full(r.saved_at) + (r.saved_by ? " by " + r.saved_by : "")].filter(Boolean).join(" · ")) +
     "</span></button>";
 }
@@ -149,7 +153,8 @@ function find(more) {
   // the first page gave.
   if (more) { args.cursor = page.next_cursor; args.cutoff = page.cutoff; args.scope = page.scope_id || undefined; } else body.innerHTML = '<p class="rc-sub">Loading…</p>';
   $("rc-find").disabled = true;
-  return read("card_find_records", args, more ? "more" : "find").then(function (d) {
+  // The first find takes the first page okb_show_records gave with its result, when it gave one.
+  return read("card_find_records", args, more ? "more" : "find", !more).then(function (d) {
     var scopes = more ? page.scopes : d.scopes || [];
     page = Object.assign({}, d, { asked: asked, scopes: scopes });
     if (!more) scopesInto(scopes, d.scope_id);
@@ -174,6 +179,7 @@ onNotice["ui/notifications/tool-result"] = function (p) {
   if (begun) return;
   begun = true;
   if (p.isError) { failed($("rc-body"), new Error(textOf(p))); return; }
+  takeFirst(p);
   var given = p.structuredContent || {};
   if (given.kind) $("rc-kind").value = given.kind;
   if (given.title) $("rc-title").value = given.title;

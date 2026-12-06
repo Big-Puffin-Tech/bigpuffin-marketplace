@@ -21,7 +21,7 @@ import { deflateRawSync, inflateRawSync } from "node:zlib";
 export const RELEASE_NAME = /^\d{8}-\d{6}-[0-9a-f]{7,40}$/;
 export const RELEASES_BUCKET = "plugins";
 /** Big Puffin's own plugins, which bigpuffin sync takes only from the Plugins scope, never from a workflow plugin's scope. */
-export const OWN_PLUGIN_NAMES = ["assistant", "knowledge-base", "business-analyst", "bigpuffin-project", "assistant", "knowledge-base"];
+export const OWN_PLUGIN_NAMES = ["assistant", "knowledge-base", "business-analyst", "bigpuffin-project", "assistant", "knowledge-base", "whatsapp"];
 /** The start of the code of each workflow plugin's own scope. */
 export const PLUGIN_SCOPE_PREFIX = "plugins_";
 /** A workflow plugin's own scope: plugins_ and its name, each hyphen an underscore. */

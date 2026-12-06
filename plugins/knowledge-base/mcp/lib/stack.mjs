@@ -9,7 +9,7 @@
 // - fillMasterLists(lists, profile, catalogue, chosen): Big Puffin's starter master lists for the brand's chosen systems, each
 //   as okb_propose_master's arguments, for the creator to approve.
 //
-// The profile is a model record whose graph holds one `business` node, as the business analyst's brand interview saves
+// The profile is a model record whose graph holds one `business` node, as the assistant's brand interview saves
 // it. The catalogue is the model record "Stack catalogue" in the Guides scope, whose graph holds one `stack_part` node for
 // each part of the stack and one `stack_option` node for each option, with a `part_of` edge to its part, as
 // scripts/load-catalogue.mjs saves it from the assistant plugin's catalogue/stack.json.

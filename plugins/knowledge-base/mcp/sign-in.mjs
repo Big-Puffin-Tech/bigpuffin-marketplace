@@ -72,7 +72,8 @@ function ask(prompt, hidden = false) {
 // connection still open crashes Node on Windows, in libuv's async.c.
 try {
   const given = options(argv.slice(2));
-  await (given.owner ? ownerSignIn : given.join ? joinSignIn : signIn)(given, ask, line => stdout.write(`${line}\n`));
+  const say = line => stdout.write(`${line}\n`);
+  await (given.owner ? ownerSignIn : given.join ? joinSignIn : signIn)(given, ask, say);
   process.exitCode = 0;
 } catch (err) {
   stderr.write(`Sign-in stopped: ${err instanceof Error ? err.message : String(err)}\n`);

@@ -11,13 +11,14 @@
 # installer. It downloads whisper.cpp's whisper-bin-x64.zip and its model, ggml-base.bin, to %LOCALAPPDATA%\okb\whisper.
 # It prints one line for each: installed, already there, or failed with the command to run by hand. It refreshes its
 # own PATH after each install. It then adds the marketplace, turns on Claude Code's automatic updates for it, installs
-# the knowledge-base plugin with whisper.cpp's paths in its settings, then the assistant and business-analyst plugins, and runs the
+# the knowledge-base plugin with whisper.cpp's paths in its settings, then the assistant plugin, and runs the
 # knowledge-base plugin's `bigpuffin.mjs setup` with the options given. bigpuffin setup makes the person's folder, %USERPROFILE%\bigpuffin unless
 # --folder names another, signs in as --email, and runs bigpuffin sync, which installs the business's own release of its
 # plugins in place of the public copy.
 #
-# --owner is the business's owner's first run, before the business has a Supabase project. bigpuffin setup --owner --folder-only makes the folder
-# and names the business analyst, business-analyst:business-analyst, as its agent, and neither signs in nor runs
+# --owner is the business's owner's first run, before the business has a Supabase project. bigpuffin setup --owner --folder-only makes the folder,
+# %USERPROFILE%\bigpuffin-admin unless --folder names another,
+# and names the assistant, assistant:assistant, as its agent, and neither signs in nor runs
 # bigpuffin sync. It ends: "Start a new Code session on <folder>, and type: Set up Big Puffin".
 #
 # This script never asks for or keeps a password. bigpuffin setup's sign-in asks for the person's password at its own
@@ -56,11 +57,12 @@ if ($Owner) {
   Write-Host "The business's owner, before the business has a project, gives --owner instead."
   Write-Host $Usage; exit 2
 }
-if (-not $Folder -or $Folder.StartsWith('-')) { $Folder = Join-Path $HOME 'bigpuffin' }
+# The owner's folder is bigpuffin-admin, and every member of staff's is bigpuffin.
+if (-not $Folder -or $Folder.StartsWith('-')) { $Folder = Join-Path $HOME $(if ($Owner) { 'bigpuffin-admin' } else { 'bigpuffin' }) }
 
 # The name of Big Puffin's marketplace in Claude Code, which each plugin's id ends with.
 $MarketplaceName = 'bigpuffin'
-$Plugins = @('knowledge-base', 'assistant', 'business-analyst')
+$Plugins = @('knowledge-base', 'assistant')
 
 # Each download, pinned, with its SHA-256. A test checks Node.js's line against the knowledge-base plugin's project.json.
 $NodeVersion = '26.12.0'
@@ -378,7 +380,7 @@ foreach ($option in $Options) {
     Write-Host "$Folder is already signed in, so your password stays as it is."
   } else { $Setup += $option }
 }
-# The owner's folder alone: the business analyst gives the owner bigpuffin setup --owner, which sets Big Puffin up, once the
+# The owner's folder alone: the assistant gives the owner bigpuffin setup --owner, which sets Big Puffin up, once the
 # owner has a Supabase account.
 if ($Owner) { $Setup += '--folder-only' }
 $node = Find-Node26

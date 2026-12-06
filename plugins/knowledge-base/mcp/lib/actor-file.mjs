@@ -10,6 +10,16 @@ import { join } from "node:path";
 import { accountEmail, PROJECT_REF } from "./session.mjs";
 
 export const ACTOR_FILE = ".okb-actor.json";
+/**
+ * The folder mark, `.bigpuffin-folder.json`, beside the actor file: `{ "project_ref": <ref> }`. The actor file is the
+ * same in every product built on OKB, so the mark is what says a folder is Big Puffin's. It is a file of its own, not a
+ * field of the actor file, because an older reader of either product refuses an actor file with a field it does not
+ * know, and each product's hooks read the actor files of the other's folders, whose agents have the same names. The
+ * assistant plugin's hook draws the Dashboard button and Big Puffin's look only where the mark names the actor file's
+ * project. The sign-in writes it with the actor file, and bigpuffin sync writes it into each folder signed in to a
+ * project it synced a signed Big Puffin release from.
+ */
+export const FOLDER_MARK = ".bigpuffin-folder.json";
 const FIELDS = ["auth_email", "project_ref"];
 const OLD_FIELDS = ["auth_email", "project_ref", "upload_folder"];
 
@@ -68,5 +78,15 @@ export function writeActorFile(folder, { projectRef, email }) {
   }
   try { renameSync(temporary, target); }
   catch (err) { rmSync(temporary, { force: true }); throw err; }
+  writeFolderMark(root, projectRef);
+  return target;
+}
+
+/** Writes the folder mark into `folder`, naming `projectRef`, replacing one there. A link in its place is left alone. */
+export function writeFolderMark(folder, projectRef) {
+  const target = join(folder, FOLDER_MARK);
+  try { if (lstatSync(target).isSymbolicLink()) return null; }
+  catch (err) { if (err?.code !== "ENOENT") throw err; }
+  writeFileSync(target, JSON.stringify({ project_ref: projectRef }, null, 2) + "\n", { mode: 0o644 });
   return target;
 }

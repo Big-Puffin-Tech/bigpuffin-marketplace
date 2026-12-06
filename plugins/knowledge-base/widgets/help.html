@@ -1,0 +1,62 @@
+<style>
+/* The help card: what a person can do with Big Puffin, as a grid of tiles in the home card's look: charcoal, paper and
+ * beak orange, square corners and Newsreader headings, from tokens.css. */
+.hp { container-type: inline-size; min-width: 0; display: grid; gap: 14px; padding: 6px 0 12px; font-size: 14px; color: var(--brand-ink); }
+.hp * { box-sizing: border-box; }
+.hp-top { background: var(--brand-surface); border-left: 3px solid var(--brand-accent); padding: 14px 18px; display: grid; gap: 6px; }
+.hp-top h2 { margin: 0; font: 400 clamp(22px, 7cqw, 34px)/1.1 var(--brand-heading-font); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.hp-lead { margin: 0; font-size: 15px; color: var(--brand-muted); }
+.hp-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 8px; }
+.hp-tile { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 4px 12px; align-items: start; align-content: start; width: 100%; text-align: left; color: inherit; font: inherit;
+  background: var(--brand-surface); border: 0; border-top: 3px solid var(--brand-accent); border-radius: 0; padding: 12px 14px; min-width: 0; cursor: pointer; }
+.hp-tile:hover b, .hp-tile:focus-visible b { text-decoration: underline; }
+.hp-tile:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 2px; }
+.hp-tile .bp-ic { grid-row: span 2; }
+.hp-tile b { font: 400 18px/1.2 var(--brand-heading-font); overflow-wrap: anywhere; }
+.hp-tile span { font-size: 13px; color: var(--brand-muted); overflow-wrap: anywhere; }
+.hp-said { margin: 0; font-size: 13px; color: var(--brand-muted); overflow-wrap: anywhere; }
+.hp-said:empty { display: none; }
+@container (max-width: 420px) {
+  .hp-top { padding: 12px 14px; }
+}
+</style>
+<section class="hp" id="hp-body">
+  <div class="hp-top">
+    <h2>What you can do with Big Puffin</h2>
+    <p class="hp-lead">Press a tile to ask Claude, or type your own request in any words.</p>
+  </div>
+  <div class="hp-tiles" id="hp-tiles"></div>
+  <p class="hp-said" id="hp-said"></p>
+</section>
+<script>
+// The help card's code. Each tile is a request one of Big Puffin's skills answers, as a person would type it. A press
+// sends the tile's text to Claude as the person's own message, with the kit's askClaude. Where Claude takes no message
+// from a card, the card says what to type. The Help button above the prompt asks for this card; this list is the only
+// copy of its tiles. The card calls no tool.
+var ITEMS = [
+  { icon: "dot", label: "Get started", says: "Learn what Big Puffin keeps for your business, and take your first steps.", text: "Get started with Big Puffin." },
+  { icon: "calendar", label: "My tasks", says: "See what is open and overdue, and what waits for you.", text: "What is outstanding?" },
+  { icon: "note", label: "Save a note", says: "Keep a note, a decision or a fact, with every earlier version.", text: "I want to save a note in Big Puffin." },
+  { icon: "place", label: "Find something", says: "Search your records and files by their words and their meaning.", text: "I want to find something in Big Puffin." },
+  { icon: "message", label: "Write down a workflow", says: "Tell Claude how a piece of your work is done, so every agent does it your way.", text: "I want to write down how a piece of our work is done." },
+  { icon: "folder", label: "My routines", says: "See the routines in force, and run one.", text: "Show my routines." },
+  { icon: "note", label: "Upload a file", says: "Add a PDF, document or spreadsheet, so search can find it.", text: "I want to upload a file to Big Puffin." },
+  { icon: "message", label: "Mail", says: "Read, search and send from a mailbox, or set one up.", text: "I want to work with our mailbox in Big Puffin." },
+  { icon: "bank", label: "Connect a system", says: "Copy what one of your systems holds into your own project.", text: "I want to connect one of our systems to Big Puffin." },
+  { icon: "people", label: "Add a person", says: "Give a member of staff their own sign-in and role.", text: "I want to add a person to Big Puffin." },
+  { icon: "lock", label: "Shared logins", says: "Open, add or change the logins your team shares.", text: "Show the shared logins." },
+  { icon: "message", label: "How do I…?", says: "Ask how to do anything, answered from Big Puffin's guides.", text: "What can Big Puffin do?" },
+  { icon: "dot", label: "Something went wrong", says: "Tell Claude what happened, and it raises it with Big Puffin.", text: "Something went wrong in Big Puffin." }
+];
+
+document.getElementById("hp-tiles").innerHTML = ITEMS.map(function (item, i) {
+  return '<button type="button" class="hp-tile" data-item="' + i + '">' + icon(item.icon) + "<b>" + esc(item.label) + "</b><span>" + esc(item.says) + "</span></button>";
+}).join("");
+
+document.getElementById("hp-body").addEventListener("click", function (e) {
+  var el = e.target && e.target.closest ? e.target.closest("[data-item]") : null;
+  var item = el ? ITEMS[Number(el.dataset.item)] : null;
+  if (!item) return;
+  askClaude(item.text).then(function (ok) { document.getElementById("hp-said").textContent = (ok ? "Asked Claude: " : "Type this to Claude: ") + item.text; });
+});
+</script>

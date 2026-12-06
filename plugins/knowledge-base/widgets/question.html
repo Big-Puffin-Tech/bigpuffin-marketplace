@@ -1,0 +1,171 @@
+<style>
+/* The question, list and new-items card: the rows a question is about, a list the person asked for, or the new items
+ * that arrived. It takes its data from show_card's result and draws it in Big Puffin's own look: charcoal, paper and
+ * beak orange, square corners and Newsreader headings, from tokens.css and the kit's parts and chips. */
+.qc { container-type: inline-size; display: grid; gap: 12px; padding: 6px 0 12px; font-size: 14px; line-height: 1.45; color: var(--brand-ink); min-width: 0; }
+.qc * { box-sizing: border-box; }
+.qc-lead { margin: 6px 0 0; color: var(--brand-muted); overflow-wrap: anywhere; }
+.qc-q { margin: 0; display: flex; gap: 10px; align-items: baseline; font: 400 19px/1.3 var(--brand-heading-font); overflow-wrap: anywhere; }
+.qc-qmark { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; background: var(--brand-accent); color: var(--brand-on-accent);
+  font: 600 13px/1 var(--brand-body-font); transform: translateY(-2px); }
+.qc-part.slim { grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; padding: 10px 0; }
+.qc-part.slim > .bp-ic { grid-row: auto; }
+.qc-part.slim > .qc-count { grid-column: 3; }
+.qc-count { font: 400 20px/1 var(--brand-heading-font); text-align: right; }
+.qc-count small { display: block; font: 400 10.5px/1.2 var(--brand-mono-font); letter-spacing: .06em; text-transform: uppercase; color: var(--brand-muted); }
+.qc-chip.wide { flex-basis: 100%; }
+.qc-value { white-space: pre-wrap; }
+.qc-old { color: var(--brand-muted); }
+.qc details summary { cursor: pointer; color: var(--brand-accent-text); }
+.qc details .qc-value { display: block; margin-top: 4px; padding: 6px 8px; background: var(--brand-paper); }
+.qc-class { font: 400 10.5px/1 var(--brand-mono-font); letter-spacing: .08em; text-transform: uppercase; padding: 4px 6px; border: 1px solid var(--brand-rule); }
+.qc-class.action { background: var(--brand-accent); color: var(--brand-on-accent); border-color: var(--brand-accent); }
+.qc-class.suspect { color: var(--brand-danger); border-color: var(--brand-danger); }
+.qc-phish { border: 1px solid var(--brand-danger); border-left-width: 3px; padding: 12px 16px 2px; }
+.qc-phish h3 { margin: 0; font: 400 18px/1.2 var(--brand-heading-font); color: var(--brand-danger); }
+.qc-phish p { margin: 4px 0 0; color: var(--brand-muted); font-size: 13px; }
+.qc-subs { list-style: none; margin: 4px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--brand-rule); display: grid; gap: 4px; }
+.qc-sub { min-width: 0; overflow-wrap: anywhere; }
+.qc-subname { font-weight: 600; }
+.qc-noise, .qc-foot { margin: 0; padding-top: 8px; border-top: 1px solid var(--brand-rule); font-size: 13px; color: var(--brand-muted); }
+@container (max-width: 420px) { .qc-q { font-size: 17px; } }
+</style>
+<section class="qc">
+  <div class="bp-head" data-brand-logo><h2 id="qc-title">Big Puffin</h2></div>
+  <div id="qc-body"><p class="bp-sub">Loading…</p></div>
+</section>
+<script>
+// The question card shows the rows a question is about: a record in OKB, a row the person is adding, marked New, or a
+// choice in a list. Its question sits in the band, and the agent also asks it in the desktop app's next-step box. The
+// list card is the same card with no question, one line a row. The new-items card shows the new items that arrived, each
+// with the files it updates and its attachments under it, and the noise is counted. Items that look like phishing come
+// first, in their own group, each by its sender's address with its reasons and no link: show_card took every web address
+// out of them before the card got them. The card calls no tool, and every value is escaped. The shell gives it onNotice,
+// and the kit esc, icon and ukTime.
+function $(id) { return document.getElementById(id); }
+
+/** A field's value as a chip shows it: a long one in a block that opens and closes. */
+function valueHtml(v) {
+  if (v == null || v === "") return '<span class="qc-old">empty</span>';
+  var text = typeof v === "string" ? v : JSON.stringify(v, null, 2);
+  if (text.length <= 160 && text.indexOf("\n") < 0) return '<span class="qc-value">' + esc(text) + "</span>";
+  return "<details><summary>" + esc(text.replace(/\s+/g, " ").slice(0, 80)) + " … (" + esc(text.length) + ' characters)</summary><span class="qc-value">' + esc(text) + "</span></details>";
+}
+function isLong(v) { var t = v == null ? "" : typeof v === "string" ? v : JSON.stringify(v, null, 2); return t.length > 160 || t.indexOf("\n") >= 0; }
+
+/** A field's chip: its label above its value. The first takes the accent; in a row being added, a value still to be
+ * given is dashed. */
+function chipHtml(f, i, adding) {
+  if (adding && (f.value == null || f.value === "")) return '<span class="bp-chip todo"><small>' + esc(f.label) + "</small>To be given</span>";
+  return '<span class="bp-chip' + (i === 0 ? " key" : "") + (isLong(f.value) ? " qc-chip wide" : "") + '"><small>' + esc(f.label) + "</small>" + valueHtml(f.value) + "</span>";
+}
+
+/** A row's name line: its name in the heading font, its code, and New for a row being added. */
+function nameHtml(r) {
+  return '<div class="bp-part-name"><b>' + esc(r.name) + "</b>" + (r.code ? '<span class="bp-code">' + esc(r.code) + "</span>" : "") +
+    (r["new"] === true ? '<span class="bp-new">New</span>' : "") + "</div>";
+}
+
+/** A question card's row: icon, name, why, and its fields as chips. */
+function rowHtml(r) {
+  var fields = r.fields || [];
+  return '<div class="bp-part">' + icon(r.icon) + nameHtml(r) + (r.why ? '<span class="bp-why">' + esc(r.why) + "</span>" : "") +
+    (fields.length ? '<div class="bp-chips">' + fields.map(function (f, i) { return chipHtml(f, i, r["new"] === true); }).join("") + "</div>" : "") + "</div>";
+}
+
+/** A number a list row shows on its right: a field's value that is a finite number, or text that is one written
+ * plainly. Text with a leading zero, such as a code 007, stays text. */
+function numberOf(v) {
+  var n = typeof v === "number" ? v : typeof v === "string" && /^\s*-?(0|[1-9]\d*)(\.\d+)?\s*$/.test(v) ? Number(v) : NaN;
+  return isFinite(n) ? n : null;
+}
+
+/** A list card's row, one line: icon, name and why, and its first number on the right with its field's label under it.
+ * With no why, its other fields are the why line. */
+function lineHtml(r) {
+  var fields = r.fields || [], at = -1;
+  fields.some(function (f, i) { if (numberOf(f.value) !== null) { at = i; return true; } return false; });
+  var rest = fields.filter(function (f, i) { return i !== at && f.value != null && f.value !== ""; })
+    .map(function (f) { return f.label + ": " + (typeof f.value === "string" ? f.value : JSON.stringify(f.value)); }).join(" · ");
+  var why = r.why || rest;
+  return '<div class="bp-part qc-part slim">' + icon(r.icon) + "<div>" + nameHtml(r) + (why ? '<span class="bp-why">' + esc(why) + "</span>" : "") + "</div>" +
+    (at >= 0 ? '<span class="qc-count">' + esc(numberOf(fields[at].value)) + "<small>" + esc(fields[at].label) + "</small></span>" : "") + "</div>";
+}
+
+/** A size in bytes as a person reads it: 900 bytes, 12 KB, 3.4 MB. */
+function sizeText(n) {
+  if (!(n >= 1024)) return n + " bytes";
+  if (n < 1024 * 1024) return Math.round(n / 1024) + " KB";
+  return (Math.round(n / 1024 / 1024 * 10) / 10) + " MB";
+}
+
+var CLASS_NAMES = { suspect: "Suspect", action: "To act on", promise: "Promise", know: "To know" };
+var CLASS_ICONS = { suspect: "lock", action: "note", promise: "calendar", know: "message" };
+var SKIPPED_TEXT = { type: "not saved: Big Puffin doesn't read this type of file", size: "not saved: over 20 MB", reading: "still being read",
+  suspect: "not saved: the email looks like phishing" };
+
+/** An attachment's line: its name and size, then where it was saved, that it is still being read, or why it wasn't. */
+function attachmentHtml(a) {
+  return '<li class="qc-sub"><span class="qc-subname">' + esc(a.filename) + '</span> <span class="bp-code">' + esc(sizeText(a.size)) + "</span>" +
+    (a.path ? '<span class="bp-why">Saved as ' + esc(a.path) + "</span>"
+      : '<span class="bp-why' + (a.skipped === "reading" ? "" : " qc-old") + '">' + esc(SKIPPED_TEXT[a.skipped] || "not saved") + "</span>") + "</li>";
+}
+
+/** A new item's row: its class, sender or title and source, its summary, its date, scope, why and due as chips, then
+ * each reason, each file it updates and each attachment as a line under it. */
+function itemHtml(it) {
+  var chips = [{ label: "Date", value: it.date }];
+  if (it.scope) chips.push({ label: "Scope", value: it.scope });
+  if (it.why) chips.push({ label: "Why", value: it.why });
+  if (it.due) chips.push({ label: "Due", value: it.due });
+  var subs = (it.reasons || []).map(function (r) { return '<li class="qc-sub"><span class="bp-why">' + esc(r) + "</span></li>"; })
+    .concat((it.related || []).map(function (r) { return '<li class="qc-sub"><span class="bp-why">New version of ' + esc(r.name) + "</span></li>"; }))
+    .concat((it.attachments || []).map(attachmentHtml));
+  return '<div class="bp-part">' + icon(CLASS_ICONS[it["class"]]) +
+    '<div class="bp-part-name"><span class="qc-class ' + esc(it["class"]) + '">' + esc(CLASS_NAMES[it["class"]] || it["class"]) + "</span><b>" + esc(it.from_or_title) +
+    '</b><span class="bp-code">' + esc(it.source) + "</span></div>" +
+    '<span class="bp-why">' + esc(it.summary) + "</span>" +
+    '<div class="bp-chips">' + chips.map(function (f, i) { return chipHtml(f, i, false); }).join("") + "</div>" +
+    (subs.length ? '<ul class="qc-subs">' + subs.join("") + "</ul>" : "") + "</div>";
+}
+
+/** The group of items that look like phishing, at the top of the new-items card, or nothing when there are none. */
+function phishingHtml(items) {
+  if (!items.length) return "";
+  var one = items.length === 1;
+  return '<div class="qc-phish"><h3>Looks like phishing</h3><p>Don’t open links or attachments from ' + (one ? "this email" : "these emails") +
+    ", or answer " + (one ? "it" : "them") + '.</p><div class="bp-parts">' + items.map(itemHtml).join("") + "</div></div>";
+}
+
+/** When the data was read, in UK time where it is a date, and for whom. */
+function footHtml(data) {
+  return '<p class="qc-foot">Read from Big Puffin at ' + esc(ukTime(data.drawn_at) || data.drawn_at) + " for " + esc(data.person) + "</p>";
+}
+
+function draw(data) {
+  $("qc-title").textContent = data.title;
+  var lead = data.lead ? '<p class="qc-lead">' + esc(data.lead) + "</p>" : "";
+  if (data.kind === "new") {
+    var items = data.items || [];
+    $("qc-body").innerHTML = lead + phishingHtml(items.filter(function (it) { return it["class"] === "suspect"; })) +
+      '<div class="bp-parts">' + items.filter(function (it) { return it["class"] !== "suspect"; }).map(itemHtml).join("") + "</div>" +
+      (data.noise > 0 ? '<p class="qc-noise">' + esc(data.noise) + (data.noise === 1 ? " item was" : " items were") + " noise, counted and not listed.</p>" : "") +
+      footHtml(data);
+    return;
+  }
+  var list = data.kind === "list";
+  $("qc-body").innerHTML = lead +
+    (!list && data.question ? '<div class="bp-band"><p class="qc-q"><span class="qc-qmark" aria-hidden="true">?</span>' + esc(data.question) + "</p></div>" : "") +
+    '<div class="bp-parts">' + (data.rows || []).map(list ? lineHtml : rowHtml).join("") + "</div>" + footHtml(data);
+}
+
+var begun = false;
+onNotice["ui/notifications/tool-result"] = function (p) {
+  if (begun) return;
+  begun = true;
+  if (p.isError) { $("qc-body").innerHTML = '<p class="bp-refused">' + esc(textOf(p)) + "</p>"; return; }
+  var data = (p._meta && p._meta.card_data) || null;
+  if (!data) { $("qc-body").innerHTML = '<p class="bp-refused">Big Puffin gave this card no data.</p>'; return; }
+  draw(data);
+};
+</script>

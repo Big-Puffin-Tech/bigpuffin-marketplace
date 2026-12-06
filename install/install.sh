@@ -14,13 +14,14 @@
 # the same programs with apt, Node.js 26 from nodejs.org's own Linux build, Claude Code's command-line tool with
 # Anthropic's installer and Google Chrome from Google's apt repository, never with Homebrew. whisper.cpp has no apt
 # package, so on Linux it is left to the person, with the line that says how. It then adds the marketplace, turns on
-# Claude Code's automatic updates for it, installs the knowledge-base, assistant and business-analyst plugins from it, and runs
+# Claude Code's automatic updates for it, installs the knowledge-base and assistant plugins from it, and runs
 # the knowledge-base plugin's `bigpuffin.mjs setup` with the options given. bigpuffin setup makes the person's folder, ~/bigpuffin unless
 # --folder names another, signs in as --email, and runs bigpuffin sync, which installs the business's own release of its
 # plugins in place of the public copy.
 #
-# --owner is the business's owner's first run, before the business has a Supabase project. bigpuffin setup --owner --folder-only makes the folder
-# and names the business analyst, business-analyst:business-analyst, as its agent, and neither signs in nor runs
+# --owner is the business's owner's first run, before the business has a Supabase project. bigpuffin setup --owner --folder-only makes the folder,
+# ~/bigpuffin-admin unless --folder names another,
+# and names the assistant, assistant:assistant, as its agent, and neither signs in nor runs
 # bigpuffin sync. It ends: "Start a new Code session on <folder>, and type: Set up Big Puffin".
 #
 # This script never asks for or keeps a password. bigpuffin setup's sign-in asks for the person's password at its own
@@ -60,12 +61,13 @@ if [ "$owner" = 1 ]; then
 else
   case "$email" in ?*@?*) ;; *) echo "--email is needed: the work email your administrator gave you."; echo "The business's owner, before the business has a project, gives --owner instead."; echo "$USAGE"; exit 2 ;; esac
 fi
-case "$folder" in ""|-*) folder="$HOME/bigpuffin" ;; esac
+# The owner's folder is ~/bigpuffin-admin, and every member of staff's is ~/bigpuffin.
+case "$folder" in ""|-*) if [ "$owner" = 1 ]; then folder="$HOME/bigpuffin-admin"; else folder="$HOME/bigpuffin"; fi ;; esac
 case "$folder" in "~/"*) folder="$HOME/${folder#\~/}" ;; esac
 
 # The name of Big Puffin's marketplace in Claude Code, which each plugin's id ends with.
 MARKETPLACE_NAME="bigpuffin"
-PLUGINS="knowledge-base assistant business-analyst"
+PLUGINS="knowledge-base assistant"
 
 # Each download, pinned, with its SHA-256. A test checks Node.js's line against the knowledge-base plugin's project.json.
 HOMEBREW_URL="https://raw.githubusercontent.com/Homebrew/install/be041513824fd2666a0e93cf5c3b0ca3bb0eb4b6/install.sh"
@@ -458,7 +460,7 @@ for a in ${args[@]+"${args[@]}"}; do
     setup+=("$a")
   fi
 done
-# The owner's folder alone: the business analyst gives the owner bigpuffin setup --owner, which sets Big Puffin up, once the
+# The owner's folder alone: the assistant gives the owner bigpuffin setup --owner, which sets Big Puffin up, once the
 # owner has a Supabase account.
 if [ "$owner" = 1 ]; then setup+=("--folder-only"); fi
 echo "Setting up your folder with bigpuffin setup."

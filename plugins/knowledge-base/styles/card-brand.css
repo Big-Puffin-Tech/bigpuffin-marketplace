@@ -1,5 +1,6 @@
-/* A card in the chat, over the widget kit: square corners, thin rules, the accent on the header's edge and the one
-   action, and the brand's logo at the header's start. Every value is a --brand- property. */
+/* A card in the chat, in Big Puffin's look: square corners, thin rules, the accent on the header's edge and the one
+   action, Big Puffin's mark at the header's start, headings in the heading font, and labels and chips in monospace
+   capitals. Every value is a --brand- property from tokens.css. */
 :root {
   --text-secondary: var(--brand-muted);
   --border: var(--brand-rule);
@@ -7,12 +8,78 @@
   --radius: 0;
 }
 body { font-family: var(--brand-body-font); }
-h1, h2, h3 { font-family: var(--brand-heading-font); }
+h1, h2, h3 { font-family: var(--brand-heading-font); font-weight: 400; }
 .wk-head { background: var(--brand-surface); color: var(--brand-ink); border-radius: 0; border-left: 3px solid var(--brand-accent); }
 .wk h2 { color: var(--brand-ink); }
 .wk-row { border-width: 1px; }
+.wk-table th { font: 400 11px/1.5 var(--brand-mono-font); letter-spacing: .06em; text-transform: uppercase; color: var(--brand-muted); }
+.wk-answer button { font-family: var(--brand-mono-font); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
 .wk-answer button#wk-yes { background: var(--brand-accent); color: var(--brand-on-accent); border-color: var(--brand-accent); }
+
+/* Big Puffin's mark, at the start of each card's header but the home card's. */
+.bp-mark { display: block; width: 28px; height: 28px; flex: none; }
+[data-brand-logo] > .bp-mark { margin: 0; }
+section[data-brand-logo] > .bp-mark { margin: 0 0 2px; }
+
+/* The kit's parts, which any card's page may use. */
+.bp-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.bp-head h2 { margin: 0; font: 400 22px/1.2 var(--brand-heading-font); letter-spacing: -.01em; flex: 1 1 240px; overflow-wrap: anywhere; color: var(--brand-ink); }
+.bp-label { font: 400 11px/1.3 var(--brand-mono-font); letter-spacing: .06em; text-transform: uppercase; color: var(--brand-muted); }
+.bp-sub { color: var(--brand-muted); font-size: 13px; }
+.bp-refused { color: var(--brand-danger); overflow-wrap: anywhere; }
+.bp-btn { font: 400 12px/1.4 var(--brand-mono-font); letter-spacing: .06em; text-transform: uppercase; padding: 5px 12px; border: 1px solid var(--brand-ink); border-radius: 0;
+  background: transparent; color: var(--brand-ink); cursor: pointer; }
+.bp-btn.main { background: var(--brand-accent); color: var(--brand-on-accent); border-color: var(--brand-accent); }
+.bp-btn:hover { background: var(--brand-surface); }
+.bp-btn.main:hover { background: var(--brand-accent); }
+.bp-btn:disabled { opacity: .5; cursor: default; }
+.bp-item { display: grid; gap: 2px; width: 100%; text-align: left; font: inherit; color: inherit; border: 1px solid var(--brand-rule); border-radius: 0; padding: 8px 12px;
+  background: transparent; cursor: pointer; min-width: 0; }
+.bp-item:hover { background: var(--brand-surface); }
+.bp-item b { font: 400 16px/1.25 var(--brand-heading-font); overflow-wrap: anywhere; }
+.bp-panel { border-left: 3px solid var(--brand-accent); padding: 10px 12px; background: var(--brand-surface); display: grid; gap: 6px; min-width: 0; }
+.bp-panel[hidden] { display: none; }
+.bp-panel h3 { margin: 0; font: 400 18px/1.25 var(--brand-heading-font); overflow-wrap: anywhere; }
+.bp-panel p { margin: 0; }
+.bp-table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+.bp-table th, .bp-table td { text-align: left; vertical-align: top; padding: 4px 6px; border-top: 1px solid var(--brand-rule); overflow-wrap: anywhere; white-space: pre-wrap; }
+.bp-table th { width: 32%; font: 400 11px/1.5 var(--brand-mono-font); letter-spacing: .06em; text-transform: uppercase; color: var(--brand-muted); }
+.bp-link { font: inherit; background: none; border: 0; padding: 0; color: var(--brand-accent-text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: left; }
+
+/* The band: a page's hero or a question, charcoal with paper text in light and dark alike. */
+.bp-band { background: var(--brand-band); color: var(--brand-band-ink); border-radius: 0; padding: 16px 18px; border-left: 3px solid var(--brand-accent); }
+.bp-band h2, .bp-band h3 { color: var(--brand-band-ink); font-family: var(--brand-heading-font); font-weight: 400; }
+.bp-band .bp-label, .bp-band .bp-sub { color: var(--brand-band-muted); }
+
+/* A part: one row of a card, with its icon, its name in the heading font, a line on why it is there, and chips. */
+.bp-parts { display: grid; }
+.bp-part { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 4px 12px; padding: 12px 0; border-top: 1px solid var(--brand-rule); align-items: start; min-width: 0; }
+.bp-part:first-child { border-top: 0; }
+.bp-part > .bp-ic { grid-row: span 4; }
+.bp-part > :not(.bp-ic) { grid-column: 2; min-width: 0; }
+.bp-part-name { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.bp-part-name b, .bp-part-name h3 { margin: 0; font: 400 18px/1.2 var(--brand-heading-font); overflow-wrap: anywhere; }
+.bp-code { font: 12px/1.3 var(--brand-mono-font); color: var(--brand-muted); overflow-wrap: anywhere; }
+.bp-why { color: var(--brand-muted); font-size: 14px; overflow-wrap: anywhere; }
+
+/* A chip: a value with its label over it in monospace capitals. The key chip takes the accent; a chip still to fill is dashed. */
+.bp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bp-chip { display: inline-grid; gap: 2px; padding: 5px 10px; border-radius: 0; background: var(--brand-surface); border: 1px solid var(--brand-rule); font-size: 14px; line-height: 1.25;
+  max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
+.bp-chip small { font: 400 10.5px/1.2 var(--brand-mono-font); letter-spacing: .06em; text-transform: uppercase; color: var(--brand-muted); }
+.bp-chip.key { background: color-mix(in srgb, var(--brand-accent) 16%, transparent); border-color: var(--brand-accent); }
+.bp-chip.todo { background: transparent; border-style: dashed; color: var(--brand-muted); }
+
+/* The New tag, and the dot before a line. */
+.bp-new { font: 400 10.5px/1 var(--brand-mono-font); letter-spacing: .08em; text-transform: uppercase; background: var(--brand-accent); color: var(--brand-on-accent); border-radius: 0; padding: 4px 6px; }
+.bp-dot { display: inline-block; width: 8px; height: 8px; background: var(--brand-accent); flex: none; }
+
+/* An icon: straight lines in the text colour, with one facet filled with the accent, as Big Puffin's mark is drawn. */
+.bp-ic { display: block; width: 34px; height: 34px; flex: none; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; }
+.bp-ic .g { fill: var(--brand-accent); stroke: none; }
+
+/* A business's logo, which only the print tools draw now; a dark-mode logo's pair is hidden by its switch. */
 .brand-logo { display: block; height: 24px; width: auto; max-width: 160px; object-fit: contain; margin: 0 0 8px; }
 .wk-head > .brand-logo { margin: 0; }
-/* A dark-mode logo's pair: the switch hides the one that doesn't fit the card's mode, which display: block would undo. */
 .brand-logo[hidden] { display: none; }
+@media (max-width: 560px) { .bp-table th { width: 40%; } .bp-head h2 { font-size: 20px; } }

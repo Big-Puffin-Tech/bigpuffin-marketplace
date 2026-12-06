@@ -1,0 +1,140 @@
+<style>
+.ln { display: grid; gap: 14px; padding: 6px 0 12px; font-size: 14px; line-height: 1.45; color: var(--brand-ink); min-width: 0; }
+.ln * { box-sizing: border-box; }
+.ln button { font: inherit; }
+.ln-page { display: grid; gap: 14px; min-width: 0; }
+.ln-hero { display: grid; gap: 12px; }
+.ln-tag { display: flex; gap: 8px; align-items: center; overflow-wrap: anywhere; }
+.ln-hero h2 { margin: 0; font-size: 26px; line-height: 1.15; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.ln-hero h2 em { font-style: normal; color: var(--brand-accent); }
+.ln-asks { display: grid; gap: 8px; }
+.ln-ask { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; padding: 10px 12px; border-radius: 0;
+  background: transparent; border: 1px solid var(--brand-band-rule); color: var(--brand-band-ink); font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.ln-ask::before { content: "\201C"; font: 400 28px/.8 var(--brand-heading-font); color: var(--brand-accent); }
+button.ln-ask { cursor: pointer; }
+button.ln-ask:hover { border-color: var(--brand-accent); }
+.ln-groups { display: grid; gap: 14px; }
+.ln-group { border: 1px solid var(--brand-rule); padding: 14px 16px 4px; min-width: 0; }
+.ln-group-head { display: flex; gap: 12px; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--brand-rule); }
+.ln-group-head h3 { margin: 0; font-size: 20px; line-height: 1.2; overflow-wrap: anywhere; }
+.ln-label { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--brand-rule); min-width: 0; }
+.ln-group-head + .ln-label { border-top: 0; }
+.ln-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.ln-top b { font: 400 18px/1.2 var(--brand-heading-font); overflow-wrap: anywhere; }
+.ln-field { font: 12px/1.2 var(--brand-mono-font); color: var(--brand-muted); border: 1px solid var(--brand-rule); padding: 3px 6px; overflow-wrap: anywhere; }
+.ln-meaning { margin: 0; color: var(--brand-muted); font-size: 14px; overflow-wrap: anywhere; }
+.ln-foot-row { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; justify-content: space-between; }
+.ln-foot-row b { font-weight: 600; }
+.ln-correct { font-size: 13px; }
+.ln-foot { margin: 0; }
+.ln-choices { display: grid; gap: 8px; }
+.ln-choice { grid-template-columns: 34px minmax(0, 1fr); gap: 2px 12px; align-items: center; }
+.ln-choice .bp-ic { grid-row: span 2; }
+#ln-said:empty { display: none; }
+#ln-said { margin: 0; }
+@media (max-width: 480px) { .ln-hero h2 { font-size: 21px; } .ln-group { padding: 12px 12px 2px; } }
+</style>
+<section class="ln">
+  <div class="bp-head" data-brand-logo><h2 id="ln-title">What Big Puffin learned</h2></div>
+  <div id="ln-body"><p class="bp-sub">Loading…</p></div>
+  <p id="ln-said" class="bp-sub" aria-live="polite"></p>
+</section>
+<script>
+// Data mapper's page for one system: what Big Puffin can now answer about it, then each label Data mapper made from its
+// fields, grouped by what they describe, with an example from the copy, its meaning and a question it lets the person
+// ask. A plain question, pressed, goes to Claude as the person's own message; so does Correct. The card saves nothing.
+// With no system named, it lists the systems that have a page. Every value is escaped. The shell gives it onNotice, and
+// the kit esc, icon, chip and askClaude.
+
+/** What may go to Claude as the person's words. Data mapper writes the questions and labels from what the systems hold,
+ * which is anyone's writing: a system's or label's name goes only when it is a plain name, and a question only when it
+ * is one plain line ending in a question mark. Anything else shows as text, with no button. */
+var PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9 .&'_-]{0,39}$/;
+var PLAIN_ASK = /^[A-Za-z0-9][A-Za-z0-9 ,.'&()\/%:£$-]{0,118}\?$/;
+function $(id) { return document.getElementById(id); }
+
+function ask(text) {
+  askClaude(text).then(function (ok) { $("ln-said").textContent = (ok ? "Asked Claude: " : "Type this to Claude: ") + text; });
+}
+
+var ISO = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+/** An example as a person reads it: a date as "Tue 18 Nov" and a time as "Tue 18 Nov, 10:00", in UK time. */
+function example(v) {
+  if (v !== null && typeof v === "object") return JSON.stringify(v);
+  var t = String(v);
+  if (ISO.test(t) && !isNaN(Date.parse(t))) {
+    var withTime = t.length > 10;
+    return new Date(withTime ? t : t + "T12:00:00Z").toLocaleString("en-GB", withTime
+      ? { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" }
+      : { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/London" });
+  }
+  return t;
+}
+function number(n) { return Number(n || 0).toLocaleString("en-GB"); }
+function counted(n, noun) { return number(n) + " " + noun + (Number(n) === 1 ? "" : "s"); }
+function joined(list) { return list.length > 1 ? list.slice(0, -1).join(", ") + " and " + list[list.length - 1] : list[0] || ""; }
+
+function heroHtml(system, learned) {
+  var objects = learned.objects || [];
+  var copied = objects.map(function (o) { return o.last_copy || ""; }).sort().pop();
+  var read = objects.map(function (o) { return number(o.rows) + " " + o.object; }).join(", ");
+  var tag = [system, read ? read + " read" : "", copied ? "copied " + ukDay(copied) : ""].filter(Boolean).join(" · ");
+  var things = joined(objects.map(function (o) { return String(o.object || ""); }).filter(Boolean)) || "records";
+  return '<div class="bp-band ln-hero"><span class="ln-tag bp-label"><i class="bp-dot"></i>' + esc(tag) + "</span>" +
+    "<h2>Big Puffin can now <em>answer questions</em> about your " + esc(things) + "</h2>" +
+    ((learned.asks || []).length ? '<div class="ln-asks">' + learned.asks.map(function (q) {
+      return PLAIN_ASK.test(q) ? '<button class="ln-ask" data-ask="' + esc(q) + '">' + esc(q) + "</button>" : '<span class="ln-ask">' + esc(q) + "</span>";
+    }).join("") + "</div>" : "") + "</div>";
+}
+
+function labelHtml(l, system, many) {
+  var field = (many && l.object ? l.object + "." : "") + (l.field || "");
+  var has = l.example !== undefined && l.example !== null && l.example !== "";
+  return '<div class="ln-label"><div class="ln-top"><b>' + esc(l.label) + "</b>" + (field ? '<span class="ln-field">' + breakable(field) + "</span>" : "") + "</div>" +
+    (has ? '<div class="bp-chips">' + chip("For example", example(l.example), "key") + "</div>" : "") +
+    (l.meaning ? '<p class="ln-meaning">' + esc(l.meaning) + "</p>" : "") +
+    '<div class="ln-foot-row">' + (!l.ask ? "<span></span>" : PLAIN_ASK.test(l.ask) ? '<button class="bp-link" data-ask="' + esc(l.ask) + '"><b>Ask:</b> ' + esc(l.ask) + "</button>"
+      : '<span class="bp-sub"><b>Ask:</b> ' + esc(l.ask) + "</span>") +
+    (PLAIN_NAME.test(l.label) && PLAIN_NAME.test(system) ? '<button class="bp-link ln-correct" data-ask="' + esc("Correct the label " + l.label + " from " + system + ".") + '">Correct</button>' : "") + "</div></div>";
+}
+
+function groupHtml(g, system, many) {
+  var labels = g.labels || [];
+  return '<section class="ln-group"><div class="ln-group-head">' + icon(g.icon) + "<div><h3>" + esc(g.name) + '</h3><span class="bp-label">' +
+    esc(counted(labels.length, "label")) + "</span></div></div>" + labels.map(function (l) { return labelHtml(l, system, many); }).join("") + "</section>";
+}
+
+function draw(d) {
+  var learned = d.learned || {}, groups = learned.groups || [], system = String(d.system || d.source || "");
+  var many = (learned.objects || []).length > 1;
+  var n = groups.reduce(function (sum, g) { return sum + (g.labels || []).length; }, 0);
+  $("ln-title").textContent = "What Big Puffin learned from " + system;
+  $("ln-body").innerHTML = '<div class="ln-page">' + heroHtml(system, learned) + '<div class="ln-groups">' +
+    groups.map(function (g) { return groupHtml(g, system, many); }).join("") + "</div>" +
+    '<p class="ln-foot bp-label">' + esc(counted(n, "label")) + (learned.at ? " · read " + esc(ukTime(learned.at)) : "") + "</p></div>";
+}
+
+function drawChoices(choices) {
+  $("ln-title").textContent = "What Big Puffin learned";
+  var plain = choices.filter(function (c) { return PLAIN_NAME.test(c.system); });
+  $("ln-body").innerHTML = plain.length ? '<p class="bp-sub">Pick a system to see what Big Puffin learned from it.</p><div class="ln-choices">' + plain.map(function (c) {
+    return '<button class="bp-item ln-choice" data-ask="' + esc("Show what Big Puffin learned from my " + c.system + ".") + '">' + icon(c.icon) +
+      "<b>" + esc(c.system) + '</b><span class="bp-sub">' + esc(c.at ? "read " + ukDay(c.at) : "") + "</span></button>";
+  }).join("") + "</div>" : '<p class="bp-sub">Ask Claude which systems Big Puffin has learned from.</p>';
+}
+
+document.addEventListener("click", function (e) {
+  var b = e.target && e.target.closest ? e.target.closest("[data-ask]") : null;
+  if (b) ask(b.getAttribute("data-ask"));
+});
+
+var begun = false;
+onNotice["ui/notifications/tool-result"] = function (p) {
+  if (begun) return;
+  begun = true;
+  if (p.isError) { $("ln-body").innerHTML = '<p class="bp-refused">' + esc(textOf(p)) + "</p>"; return; }
+  // What Data mapper learned comes in the result's _meta, which Claude keeps from the model; the result names the source.
+  var d = Object.assign({}, p.structuredContent || {}, (p._meta && p._meta.card_data) || {});
+  if (d.choices) drawChoices(d.choices); else draw(d);
+};
+</script>

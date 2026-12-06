@@ -1,11 +1,11 @@
-// Keeps the assistant and the business analyst to the knowledge-base plugin's tools, every Claude in Chrome tool outside
-// Supabase's pages, for the assistant every connector and plugin the person has
+// Keeps the assistant, under each of its names, to the knowledge-base plugin's tools, every Claude in Chrome tool outside
+// Supabase's pages, every connector and plugin the person has
 // but those REFUSED_SERVERS and SUPABASE_TOOLS name, and the built-in tools in BUILT_IN, beside each agent's disallowedTools. Every other MCP tool is refused,
 // the Supabase connector's among them, since it reaches past OKB's grants. Read reads a skill's own files, inside the
 // installed plugins' folder, and the files in each folder added to the session. Glob and Grep search those added folders
 // alone, and copy_to_agent_folder copies a file from one into the agent folder. For run_code, from any agent or session,
 // on any server whose tool is named run_code, it saves those folders for the session's folder, and run_code reads them alone. Reads the tool
-// call from stdin, as Claude Code's PreToolUse hooks receive it; any other agent's calls go ahead. The business analyst is
+// call from stdin, as Claude Code's PreToolUse hooks receive it; any other agent's calls go ahead. The assistant is
 // held in every folder, before, during and after setup, since bigpuffin setup --owner does setup's work on the owner's computer.
 // one-issue.mjs, agent-folder-edit.mjs and connector-agreed.mjs take their agents from AGENTS here.
 //
@@ -24,7 +24,9 @@
 // connector's, before any call to it. The marks a Supabase tool's call puts on its id stay.
 //
 // Every agent and session is refused the calls loginCall names, which open or save a shared login's password, and the
-// calls connectorWriteCall names, which only Big Puffin's connector makes for its system connectors.
+// calls connectorWriteCall names, which only Big Puffin's connector makes for its system connectors, and the call
+// sourcesCardCall names, which only the sources card makes, and the okb-mail changes mailCardCall names, which only
+// the approval card makes.
 //
 // The hook changes no call's input.
 import { closeSync, existsSync, lstatSync, openSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -36,17 +38,16 @@ import { fileURLToPath } from "node:url";
 
 // The knowledge-base server's tools, as Claude Code names a plugin's server: plugin_<plugin>_<server>.
 export const SERVER = "plugin_knowledge-base_kb";
-export const OKB = ["whoami", "rpc", "call_function", "upload_file", "list_files", "download_file", "read_file",
+export const OKB = ["whoami", "rpc", "call_function", "upload_file", "list_files", "download_file", "mail_download_attachment", "read_file",
   "draw_graph", "draw_search", "draw_board", "draw_state_machine", "state_machine_payload", "draw_reference", "draw_sop", "report_page", "print_pdf",
-  "embed_pictures", "check_text", "fit_stack", "fill_routine", "fill_master_lists", "update_plugins", "embed_files", "check_plugins", "copy_to_agent_folder", "create_workbook", "edit_workbook", "copy_samples", "run_code",
+  "embed_pictures", "check_text", "fit_stack", "fill_routine", "fill_master_lists", "update_plugins", "embed_files", "work_jobs", "to_parquet", "query_copies", "export_records", "check_plugins", "copy_to_agent_folder", "create_workbook", "edit_workbook", "copy_samples", "check_embedding", "run_code",
   "invite_person", "system", "connect", "master_load"];
-// The okb tools only the business analyst, the administrators' agent, uses: invite_person, which adds a person through the
-// okb-invite hosted function, and connect, which opens the page where an administrator connects a system's account.
-// call_function naming okb-invite is the same call as invite_person, and is the business analyst's alone too, as is
-// call_function naming password-reset, which gives a person's reset code.
-export const ADMIN_ONLY = { tools: ["invite_person", "connect"], functions: ["okb-invite", "password-reset"], agent: "business-analyst:business-analyst" };
+// The administrator's okb tools, invite_person and connect, and call_function naming okb-invite or password-reset, are
+// the assistant's like every other okb tool. The server refuses each to anyone who is not an administrator: okb-invite
+// and password-reset answer 403, and only an administrator's okb_connector_secret_save keeps a system's keys. So the hook
+// gates none of them by the agent's name.
 
-// Claude in Chrome's server, the same in a terminal and in the desktop app. Both agents may use every one of its tools. They
+// Claude in Chrome's server, the same in a terminal and in the desktop app. The assistant may use every one of its tools. They
 // open no Supabase address with navigate, alone or inside browser_batch, work in no tab last seen at a Supabase address or
 // never seen, and make no browser_batch action after one that can change a page. chrome-tabs.mjs, a PostToolUse hook, keeps
 // each tab's last seen address.
@@ -235,44 +236,82 @@ export const REFUSED_SERVERS = [/supabase/i, /postgres|pgadmin|beekeeper/i, /^pl
 export const BIGPUFFIN = ["show_home", "show_approval", "show_graph_reader", "show_logins", "show_connector_setup"];
 // The tools only a card calls, for its page and its own tools. Claude keeps them from the model, and a card's own calls
 // never pass this hook (seen in a live session: the hook saw show_home, and none of the card's card_page and card_call).
-// So both agents are refused them by name on any server, as a second layer to Claude's, whether a card's tool is
+// So the assistant is refused them by name on any server, as a second layer to Claude's, whether a card's tool is
 // reached through card_call or called by its own name.
 // The list holds every tool the connector registers with appTool, in any file of workers/connector/src, and hook.test.mjs
 // checks it against that file.
-export const CARD_ONLY = ["card_page", "card_call", "card_state", "save_version", "home_state", "task_list", "task_save", "task_open", "task_state", "run_call", "card_find_records", "card_record", "graph_reader_save", "graph_reader_off",
-  "logins_list", "login_open", "login_save", "login_remove", "connector_secret_save",
-  "slack_connections", "slack_connect_link", "slack_disconnect", "slack_bot_link"];
+export const CARD_ONLY = ["card_page", "card_call", "card_state", "save_version", "home_state", "task_list", "task_save", "task_open", "task_state", "run_call", "card_find_records", "card_record", "graph_reader_save", "graph_reader_off", "card_entity", "card_entity_activity", "sources_setup_save", "sources_off", "sources_feed_save", "sources_feed_remove", "sources_alert_save", "sources_alert_remove",
+  "logins_list", "login_open", "login_save", "login_remove", "vault_call", "login_pass", "connector_secret_save",
+  "slack_connections", "slack_connect_link", "slack_disconnect", "slack_bot_link", "mail_setup_save", "mail_watch_set"];
 // Big Puffin's connector's record, file, routine and skill tools and the records card. The connector serves Big Puffin's
-// skills in every Claude app, Claude Code included, so both agents call these with no agreement asked, as they call the
+// skills in every Claude app, Claude Code included, so the assistant calls these with no agreement asked, as it calls the
 // cards. Each name of CONNECTOR_OWN is Big Puffin's own, and goes ahead on any server but a refused one, as the cards do.
 // The names of CONNECTOR_SHARED are names another connector may have too, so each goes ahead so only on a server the
 // session knows as Big Puffin's connector: one its tool list shows with BIGPUFFIN_LISTED, or one an earlier call reached
-// one of Big Puffin's own tools on. On any other server it follows the rule for any connector.
+// one of Big Puffin's own tools on. On any other server it follows the rule for any connector. show_help, the help card,
+// and show_card, the question, list and new-items card, are among them, since another connector may name its own cards so.
 export const CONNECTOR_OWN = ["okb_list_files", "okb_file_search", "okb_file_link", "okb_file_upload_link", "okb_guide", "okb_help", "okb_routines", "okb_routine", "okb_show_records"];
-export const CONNECTOR_SHARED = ["okb", "read_skill", "check_text"];
+export const CONNECTOR_SHARED = ["okb", "read_skill", "check_text", "show_help", "show_card"];
 export const CONNECTOR_TOOLS = [...CONNECTOR_SHARED, ...CONNECTOR_OWN];
 /** The tools a server's tool list holds that make it Big Puffin's connector. */
 export const BIGPUFFIN_LISTED = ["show_home", "okb_routines", "read_skill"];
 
-// The calls that open or save a shared login's password, refused to every agent and every session: the knowledge-base plugin's and the
-// supabase plugin's rpc of okb_open_login or okb_save_login, and their call_function whose body names login_open, login_save
-// or card_call; the okb tool of Big Puffin's connector naming either function; the connector's login_open and login_save,
-// and its card_call of either; and a Bash or PowerShell command, an execute_sql or apply_migration query and an Agent prompt
-// that match LOGIN_TEXT. A built-in tool is passed by its own name, with no server. A person opens a login on the Login card.
+// The calls that open or save a shared login's password, or reach the password vault, refused to every agent and every
+// session: the knowledge-base plugin's and the supabase plugin's rpc of okb_open_login or okb_save_login, and their
+// call_function whose body names login_open, login_save, vault_call, login_pass or card_call; the okb tool of Big Puffin's
+// connector naming either function; the connector's login_open, login_save, vault_call and login_pass, and its card_call of
+// any of them; and a Bash or PowerShell command, an execute_sql or apply_migration query and an Agent prompt that match
+// LOGIN_TEXT, which names the vault's OKB functions too. A built-in tool is passed by its own name, with no server. A
+// person opens a login, and their vault, on the Login card.
 export const LOGIN_REFUSED = "A shared login's password is opened, typed and generated on the Login card alone. Show the Login card with Big Puffin's connector's show_logins.";
 const LOGIN_FUNCTIONS = ["okb_open_login", "okb_save_login"];
-const LOGIN_TOOLS = ["login_open", "login_save"];
-export const LOGIN_TEXT = /okb_(open|save)_login|login_(open|save)|decrypted_secret|vault\./i;
+const LOGIN_TOOLS = ["login_open", "login_save", "vault_call", "login_pass"];
+// LOGIN_TEXT also names any table or function in Vault's schema: vault, then a full stop, then a name, with any spaces
+// or double quotes about the full stop, and any identifier written with Unicode escapes, U&"...", which could spell one.
+// A comment can stand between vault and its name only straight after vault or its full stop, so vault followed there by
+// /* or -- is refused as written. It is a deny filter, so a sentence that ends in the word vault is refused too. Only a
+// link to a .md file is let through, since Vault has nothing named md.
+export const LOGIN_TEXT = /okb_(open|save)_login|login_(open|save)|decrypted_secret|_crypto_aead|vault_for|vault_call|okb_private\.vault_|\bvault\b"?\s*\.\s*(?:u&)?"?(?!md\b)[a-z_\\]|\bvault\b"?\s*(?:\.\s*)?(?:\/\*|--)|\bu&"/i;
+
+/** SQL's comments taken out as Postgres reads them: block comments nest, and a line comment ends at \r or \n. An
+ * unclosed comment runs to the end. Each comment becomes one space. */
+export function withoutComments(s) {
+  let out = "", i = 0;
+  while (i < s.length) {
+    if (s.startsWith("/*", i)) {
+      let depth = 1;
+      i += 2;
+      while (i < s.length && depth > 0) {
+        if (s.startsWith("/*", i)) { depth++; i += 2; }
+        else if (s.startsWith("*/", i)) { depth--; i += 2; }
+        else i++;
+      }
+      out += " ";
+    } else if (s.startsWith("--", i)) {
+      while (i < s.length && s[i] !== "\n" && s[i] !== "\r") i++;
+      out += " ";
+    } else out += s[i++];
+  }
+  return out;
+}
+
+/** Whether a text names a route: as given, again without SQL's comments and double quotes, and again with all
+ * punctuation but the full stop made spaces, so a quoted or commented name is refused however the database reads it. */
+export function namesLogin(text) {
+  const s = String(text ?? ""), bare = withoutComments(s);
+  return [s, bare.replaceAll('"', ""), bare.replace(/[^\p{L}\p{N}_.&\\]+/gu, " ")].some(t => LOGIN_TEXT.test(t));
+}
+
 export function loginCall(server, tool, input = {}) {
   const fn = String(input?.function ?? "").trim().toLowerCase().replace(/^"?okb"?\./, "").replaceAll('"', "");
   const plugin = server === SERVER || server === "plugin_supabase_supabase";
   if (plugin && tool === "rpc" && LOGIN_FUNCTIONS.includes(fn)) return true;
-  if (plugin && tool === "call_function" && /login_open|login_save|card_call/.test(JSON.stringify(input?.body ?? null))) return true;
+  if (plugin && tool === "call_function" && /login_open|login_save|vault_call|login_pass|card_call/.test(JSON.stringify(input?.body ?? null))) return true;
   if (server && tool === "okb" && LOGIN_FUNCTIONS.includes(fn)) return true;
   if (server && (LOGIN_TOOLS.includes(tool) || (tool === "card_call" && LOGIN_TOOLS.includes(input?.name)))) return true;
-  if (!server && ["Bash", "PowerShell"].includes(tool)) return LOGIN_TEXT.test(String(input?.command ?? ""));
-  if (["execute_sql", "apply_migration"].includes(tool)) return LOGIN_TEXT.test(String(input?.query ?? ""));
-  if (!server && ["Agent", "Task"].includes(tool)) return LOGIN_TEXT.test(String(input?.prompt ?? ""));
+  if (!server && ["Bash", "PowerShell"].includes(tool)) return namesLogin(input?.command);
+  if (["execute_sql", "apply_migration"].includes(tool)) return namesLogin(input?.query);
+  if (!server && ["Agent", "Task"].includes(tool)) return namesLogin(input?.prompt);
   return false;
 }
 
@@ -284,6 +323,43 @@ export const CONNECTOR_WRITE_REFUSED = "Only Big Puffin's connector keeps a syst
 export function connectorWriteCall(server, tool, input = {}) {
   const plugin = server === SERVER || server === "plugin_supabase_supabase";
   return plugin && tool === "rpc" && CONNECTOR_WRITE_FUNCTIONS.includes(String(input?.function ?? "").trim());
+}
+
+// okb_set_source_hosted, which turns a source's hosted pulls on, so its key goes to the apis its record holds. Only the
+// sources card calls it, after the administrator has seen those apis, so every agent and session is refused it through
+// the knowledge-base plugin's and the supabase plugin's rpc and call_function, and in a command, a query or an agent's
+// prompt, as loginCall refuses a login's. The name is read as loginCall reads one: any case, with okb. and quotes.
+export const SOURCES_CARD_REFUSED = "Only the sources card turns a source's hosted pulls on or off. Show it with show_sources_setup, and end the turn.";
+export const SOURCES_CARD_TEXT = /okb_set_source_hosted/i;
+export function sourcesCardCall(server, tool, input = {}) {
+  const fn = String(input?.function ?? "").trim().toLowerCase().replace(/^"?okb"?\./, "").replaceAll('"', "");
+  const plugin = server === SERVER || server === "plugin_supabase_supabase";
+  if (plugin && tool === "rpc" && fn === "okb_set_source_hosted") return true;
+  if (plugin && tool === "call_function") return SOURCES_CARD_TEXT.test(JSON.stringify(input?.body ?? null));
+  if (!server && ["Bash", "PowerShell"].includes(tool)) return SOURCES_CARD_TEXT.test(String(input?.command ?? ""));
+  if (["execute_sql", "apply_migration"].includes(tool)) return SOURCES_CARD_TEXT.test(String(input?.query ?? ""));
+  if (!server && ["Agent", "Task"].includes(tool)) return SOURCES_CARD_TEXT.test(String(input?.prompt ?? ""));
+  return false;
+}
+
+// okb-mail's changes, a send, a reply, a draft sent, a move to Trash, a signature set and an attachment saved into a
+// scope, are made from the approval card's Yes alone, which shows okb-mail's own preview first. okb-mail takes any
+// administrator's sign-in, so every agent and session is refused them through the knowledge-base plugin's and the
+// supabase plugin's call_function unless the body asks for the preview alone, and in a command or an agent's prompt
+// that names okb-mail with one of them.
+export const MAIL_CARD_REFUSED = "A mailbox's sends, replies, drafts sent, moves to Trash, signatures and saved attachments are made on the approval card alone: show_approval with { call: { function, args } }, function one of mail_send, mail_reply, mail_draft_send, mail_delete, mail_signature_set and mail_save_attachment.";
+export const MAIL_CHANGES = ["send", "reply", "draft_send", "delete", "signature_set", "save_attachment"];
+const MAIL_CHANGE_TEXT = new RegExp(`["']?action["']?\\s*[:=]\\s*["']?(${MAIL_CHANGES.join("|")})\\b`, "i");
+export function mailCardCall(server, tool, input = {}) {
+  const plugin = server === SERVER || server === "plugin_supabase_supabase";
+  if (plugin && tool === "call_function") {
+    const named = String(input?.name ?? "").trim().toLowerCase();
+    const body = input?.body && typeof input.body === "object" ? input.body : {};
+    const action = String(body.action ?? "").trim().toLowerCase();
+    return (named === "okb-mail" || /okb-mail/i.test(named)) && MAIL_CHANGES.includes(action) && body.preview !== true;
+  }
+  const text = !server && ["Bash", "PowerShell"].includes(tool) ? input?.command : !server && ["Agent", "Task"].includes(tool) ? input?.prompt : null;
+  return typeof text === "string" && /okb-mail/i.test(text) && MAIL_CHANGE_TEXT.test(text);
 }
 
 /** Whether the tool, exactly mcp__<server>__<tool>, is one of Big Puffin's connector's: a card or one of its own record,
@@ -426,12 +502,13 @@ export function connectorState(session, dir = tmpdir()) {
 // The assistant alone uses the person's connectors and plugins, as decision 2.34 gives it.
 export const AGENTS = {
   "assistant:assistant": { name: "assistant", connectors: true },
-  // The assistant's old name, held to the same rules while a computer the move has not finished still has it.
+  // The assistant's old names, held to the same rules while a computer the move has not finished still has them: the
+  // database operator, and the business analyst, whose work the assistant now does for an administrator.
   "bigpuffin:database-operator": { name: "assistant", connectors: true },
-  "business-analyst:business-analyst": { name: "business analyst", connectors: false },
+  "business-analyst:business-analyst": { name: "assistant", connectors: true },
 };
 
-// The built-in tools both agents use. Any other, such as one a later Claude Code adds, is refused. Read, Glob and Grep
+// The built-in tools the assistant uses. Any other, such as one a later Claude Code adds, is refused. Read, Glob and Grep
 // reach only the folders below.
 // Artifact publishes a checked page on the person's own Claude account, private until they share it, and ArtifactData
 // reads and updates that page's saved data. A session that starts either agent gets its answer through SubagentHandback.
@@ -440,19 +517,19 @@ export const AGENTS = {
 // "Asking the person" says.
 const BUILT_IN = ["Skill", "Write", "Edit", "WebSearch", "WebFetch", "ToolSearch", "ListPlugins", "Read", "Glob", "Grep", "Artifact", "ArtifactData", "SubagentHandback", "AskUserQuestion"];
 
-// The desktop app's two tools both agents use, though every other ccd_ tool is refused: the next-step box, which asks a
+// The desktop app's two tools the assistant uses, though every other ccd_ tool is refused: the next-step box, which asks a
 // question with two answers as buttons, and start_session, which starts the next session on the person's folder once
 // they say yes, as the records skill's "Asking the person" says. start_session goes ahead only as that section gives it:
 // the person asked, not in a worktree, in a Big Puffin folder: one directly inside the home folder whose settings name
-// one of the two agents, as bigpuffin setup makes it. A folder named any other way, such as a link out of the home folder or a
+// one of the assistant's names, as bigpuffin setup makes it. A folder named any other way, such as a link out of the home folder or a
 // folder of the person's own, is refused. A call that passes is still put to the person in Claude Code's own prompt,
 // with the folder and the first message, so an agent misled by what it read never starts a session unseen.
 export const WRAP_UP = "mcp__ccd_turn__wrap_up", START_SESSION = "mcp__ccd_session__start_session";
-export const START_SESSION_REFUSED = "starts a session only once the person says yes, with initiation user_asked, use_worktree false, a first message of one line of at most 200 characters, with no character the prompt cannot show, and the full path of a Big Puffin folder in your home folder as cwd. Before the owner's folder is signed in, its first message is /business-analyst:setup.";
+export const START_SESSION_REFUSED = "starts a session only once the person says yes, with initiation user_asked, use_worktree false, a first message of one line of at most 200 characters, with no character the prompt cannot show, and the full path of a Big Puffin folder in your home folder as cwd. Before the owner's folder is signed in, its first message is /assistant:setup.";
 // The longest first message start_session takes, so Claude Code's prompt shows the person all of it.
 export const START_PROMPT_MAX = 200;
 // The owner's folder's agent, its actor file, and the first message of a session started there before it is signed in.
-export const OWNER_AGENT = "business-analyst:business-analyst", ACTOR_FILE = ".okb-actor.json", SETUP_PROMPT = "/business-analyst:setup";
+export const OWNER_AGENT = "assistant:assistant", ACTOR_FILE = ".okb-actor.json", SETUP_PROMPT = "/assistant:setup";
 // What marks a Big Puffin folder, which bigpuffin setup and bigpuffin sign-in write and no agent may: a folder's .claude settings, which
 // name its agent and its permissions, and its actor file. Otherwise an agent could make any folder look like one, and
 // start a session there with start_session.
@@ -543,9 +620,9 @@ export function startSessionFolder(input, home = homedir()) {
   try {
     const agent = JSON.parse(readFileSync(join(folder, ".claude", "settings.json"), "utf8"))?.agent;
     if (typeof agent !== "string" || !Object.hasOwn(AGENTS, agent.trim())) return null;
-    // The owner's folder before setup: the business analyst's, with no actor file yet. The one session started there is
-    // setup's, so its first message is the setup skill, and nothing else a misled agent might pass.
-    if (agent.trim() === OWNER_AGENT && !existsSync(join(folder, ACTOR_FILE)) && input.prompt !== SETUP_PROMPT) return null;
+    // The owner's folder before setup: a folder with no actor file yet, whatever name of the assistant it holds. The one
+    // session started there is setup's, so its first message is the setup skill, and nothing else a misled agent might pass.
+    if (AGENTS[agent.trim()].name === AGENTS[OWNER_AGENT].name && !existsSync(join(folder, ACTOR_FILE)) && input.prompt !== SETUP_PROMPT) return null;
     return folder;
   } catch { return null; }
 }
@@ -606,9 +683,24 @@ export function searchAllowed(tool, input, added = []) {
   return inside(input?.path, added, true);
 }
 
-/** Whether the agent may call the tool, with the call's input: true for any agent but these two; otherwise only their own
- * tools, invite_person and call_function naming okb-invite for the business analyst alone, and a connector's
- * tools on its own server, given the desktop ids the session has marked. A connector's tool still needs the person's
+// The administrator's calls each run only after the person's own yes in the permission prompt, whatever agent or session
+// asks: adding a person and giving a reset code. The assistant reads the person's email, chat and connectors, so a call
+// one of them asked for is put to the person first. The server still refuses each to anyone who is not an administrator.
+export const ADMIN_CALLS = { tools: ["invite_person"], functions: ["okb-invite", "password-reset"] };
+
+/** The permission prompt's words for an administrator's call on the knowledge-base server, or null for any other call. */
+export function adminAsk(name, input = {}) {
+  const shown = JSON.stringify(input ?? {});
+  if (ADMIN_CALLS.tools.includes(name)) return `Add a person to your business's knowledge base, with these details, in full: ${shown}. Allow it only if you asked for this.`;
+  const fn = String(input?.name ?? "").trim();
+  if (name === "call_function" && ADMIN_CALLS.functions.includes(fn))
+    return `Call ${fn}, which ${fn === "password-reset" ? "gives a password reset code" : "adds a person"}, with these details, in full: ${shown}. Allow it only if you asked for this.`;
+  return null;
+}
+
+/** Whether the agent may call the tool, with the call's input: true for any agent but the assistant, under any of its
+ * names; otherwise only its own tools, and a connector's tools on its own server, given the desktop ids the session has
+ * marked. A connector's tool still needs the person's
  * agreement in the session, which the hook asks for. */
 export function allowed(agentType, toolName, marked = {}, input = {}) {
   if (!AGENTS[agentType]) return true;
@@ -618,8 +710,6 @@ export function allowed(agentType, toolName, marked = {}, input = {}) {
   const [, server = "", ...rest] = String(toolName).split("__");
   const tool = rest.join("__");
   if (rest.length === 1 && server !== "" && CARD_ONLY.includes(tool)) return false;
-  if (server === SERVER && agentType !== ADMIN_ONLY.agent
-    && (ADMIN_ONLY.tools.includes(tool) || (tool === "call_function" && ADMIN_ONLY.functions.includes(String(input?.name ?? "").trim())))) return false;
   // Big Puffin's connector's tools, on a server that is neither refused nor marked as Supabase's.
   if (bigpuffinTool(toolName, marked) && !REFUSED_SERVERS.some(r => r.test(server)) && !(marked?.supabase ?? []).includes(server)) return true;
   return (server === SERVER && OKB.includes(tool)) || server === CHROME
@@ -655,8 +745,10 @@ if (argv[1] && real(fileURLToPath(import.meta.url)) === real(argv[1])) {
     if (who && (tool === "Write" || tool === "Edit") && settingsWrite(call?.tool_input?.file_path)) deny(`The ${who} ${SETTINGS_WRITE_REFUSED}`);
     if (loginCall(server, server ? name : tool, call?.tool_input)) deny(LOGIN_REFUSED);
     if (connectorWriteCall(server, server ? name : tool, call?.tool_input)) deny(CONNECTOR_WRITE_REFUSED);
-    // Both agents' calls mark a desktop id as Supabase's, and both are held by the marks. Only the assistant
-    // is asked to agree to a connector.
+    if (sourcesCardCall(server, server ? name : tool, call?.tool_input)) deny(SOURCES_CARD_REFUSED);
+    if (mailCardCall(server, server ? name : tool, call?.tool_input)) deny(MAIL_CARD_REFUSED);
+    // The assistant's calls mark a desktop id as Supabase's, and are held by the marks. It is asked to agree to a
+    // connector.
     const marking = AGENTS[call?.agent_type] && tool.startsWith("mcp__") ? connectorState(call?.session_id ?? "none") : null;
     if (marking) {
       const state = marking;
@@ -675,9 +767,7 @@ if (argv[1] && real(fileURLToPath(import.meta.url)) === real(argv[1])) {
     }
     const state = AGENTS[call?.agent_type]?.connectors ? marking : null;
     if (!allowed(call?.agent_type ?? "", tool, marking?.marked, call?.tool_input)) {
-      const adminOnly = server === SERVER && (ADMIN_ONLY.tools.includes(name) || name === "call_function");
-      deny(adminOnly ? `The ${who} adds no one, gives no reset code and connects no system: inviting a person, resetting a password and connecting a system are your administrator's, with their business analyst, @business-analyst:business-analyst.`
-        : tool === "mcp__ccd_turn__update_plan" ? `The ${who} does not keep a task list.`
+      deny(tool === "mcp__ccd_turn__update_plan" ? `The ${who} does not keep a task list.`
         : tool === START_SESSION ? `The ${who} ${START_SESSION_REFUSED}`
         : `The ${who} does not use ${tool}.`);
     }
@@ -712,6 +802,7 @@ if (argv[1] && real(fileURLToPath(import.meta.url)) === real(argv[1])) {
       const folders = addedFolders(call?.transcript_path);
       for (const folder of new Set([call?.cwd, env.CLAUDE_PROJECT_DIR].filter(f => typeof f === "string" && isAbsolute(f)))) saveSessionFolders(folder, folders);
     }
+    if (server === SERVER && adminAsk(name, call?.tool_input)) ask(adminAsk(name, call?.tool_input));
     if (tool === START_SESSION && who)
       ask(`Your ${who} asks to start a new session on ${startSessionFolder(call?.tool_input)}, with this first message, in full: ${JSON.stringify(call.tool_input.prompt)}. Allow it to start that session.`);
     process.exit(0);

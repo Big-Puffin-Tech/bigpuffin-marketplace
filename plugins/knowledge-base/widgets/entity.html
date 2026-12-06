@@ -1,0 +1,191 @@
+<style>
+.en { display: grid; gap: 12px; padding: 6px 0 12px; font-size: 14px; line-height: 1.45; color: var(--brand-ink); min-width: 0; }
+.en * { box-sizing: border-box; }
+.en button, .en input { font: inherit; }
+.en-names { margin: 0; }
+.en-names:empty { display: none; }
+.en-col .bp-chip.differs { border-color: var(--brand-accent); border-style: solid; }
+.en-col .bp-chip.differs small::after { content: " · differs"; color: var(--brand-accent-text); }
+.en-col .bp-chip.en-why { background: transparent; border-color: var(--brand-ink); }
+.en-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.en-actions input { padding: 5px 8px; border: 1px solid var(--brand-rule); border-radius: 0; background: transparent; color: var(--brand-ink); min-width: 0; flex: 1 1 180px; }
+.en-list { display: grid; gap: 6px; }
+.en-section { display: grid; gap: 8px; margin-top: 10px; }
+.en-section h3 { margin: 0; font-size: 19px; line-height: 1.2; padding-bottom: 6px; border-bottom: 1px solid var(--brand-rule); }
+.en-act { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--brand-rule); min-width: 0; }
+.en-act:first-child { border-top: 0; }
+.en-act b { font: 400 11px/1.4 var(--brand-mono-font); letter-spacing: .06em; text-transform: uppercase; color: var(--brand-muted); overflow-wrap: anywhere; }
+.en-act span { overflow-wrap: anywhere; }
+#en-said { margin: 0; }
+#en-said:empty { display: none; }
+</style>
+<section class="en">
+  <div class="bp-head" data-brand-logo><h2 id="en-title">Customer, supplier or person</h2></div>
+  <p class="en-names bp-sub" id="en-names"></p>
+  <div class="bp-panel" id="en-panel" hidden></div>
+  <div id="en-body"><p class="bp-sub">Loading…</p></div>
+  <p id="en-said" aria-live="polite"></p>
+</section>
+<script>
+// The entity card: one customer, supplier or person as each source Big Puffin copies holds them, read with card_entity.
+// Each source is a part with its key, and the match's confidence and reason as a chip, then the source's latest row as
+// chips under the source's own field names. A value another source holds differently under the same field name is
+// marked, but never a source's own id field, since ids always differ between sources. Not the same is on every part, and a key alone shows no reason and nothing to split. A long value breaks after
+// an @, a full stop or a slash. Not the same and Same as… save nothing from the card: each asks Claude, as the person's
+// own message, to show the approval card for okb_confirm_match. The records about them open in the panel with
+// card_record, and the latest activity in the copies follows, read with card_entity_activity. Every value is escaped.
+// The shell gives it callTool and onNotice, and the kit esc, breakable, icon, chip and askClaude.
+var ENTITY = null, KEYS = [], SOURCES = [];
+var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A key goes to Claude in the card's own message only when it is plain: a system's key is anyone's writing. */
+var PLAIN_KEY = /^[a-z][a-z0-9_]{0,62}\/[A-Za-z0-9_.-]{1,64}\/[A-Za-z0-9_.:@+-]{1,128}$/;
+var KINDS = { activity: "Activity", decision: "Decision", evidence: "Evidence", model: "Model" };
+var KIND_ICONS = { activity: "calendar", evidence: "note", decision: "message", model: "folder" };
+
+function $(id) { return document.getElementById(id); }
+function say(text, refused) { var p = $("en-said"); p.className = refused ? "bp-refused" : "bp-sub"; p.textContent = text; }
+function failed(el, e) { el.innerHTML = '<p class="bp-refused">' + esc(e && e.message || e) + "</p>"; }
+/** Runs one of the card's tools, and gives its data, or throws its refusal. */
+function read(name, args, button, first) {
+  return (first ? callFirst : callTool)(name, args, button).then(function (r) {
+    if (!r || r.isError) throw new Error(textOf(r) || "Big Puffin's connector gave nothing back.");
+    return r.structuredContent || {};
+  });
+}
+function keyOf(k) { return k.source + "/" + k.object + "/" + k.key; }
+function shownValue(v) { return v !== null && typeof v === "object" ? JSON.stringify(v) : v; }
+/** A key's own id field, which is never marked as differing, since each source's ids differ: the key's key_field, or its
+ * object's key in the sources card_entity gives, or else the row's field that holds the key itself. */
+function keyField(k) {
+  if (k.key_field) return String(k.key_field);
+  var s = SOURCES.filter(function (x) { return x && x.source === k.source; })[0];
+  var o = s && (s.objects || []).filter(function (x) { return x && x.name === k.object; })[0];
+  if (o && o.key) return String(o.key);
+  var row = (k.latest && k.latest.row) || {};
+  return Object.keys(row).filter(function (f) { return String(row[f]) === String(k.key); })[0] || "";
+}
+/** Each field name, in lower case, with the values the sources hold for it, each source's own id field left out. */
+function valuesByField(keys) {
+  var by = {};
+  keys.forEach(function (k) {
+    var row = (k.latest && k.latest.row) || {}, id = keyField(k).toLowerCase();
+    Object.keys(row).forEach(function (f) {
+      var v = row[f];
+      if (f.toLowerCase() === id) return;
+      if (v === null || v === undefined || v === "") return;
+      (by[f.toLowerCase()] = by[f.toLowerCase()] || []).push(String(shownValue(v)).trim().toLowerCase());
+    });
+  });
+  return by;
+}
+/** The match's reason: its confidence, the rule and the values it matched on, and who confirmed or saved it. */
+function why(k) {
+  var r = k.reason || {}, values = (r.values || []).join(", ");
+  return [k.confidence != null && !isNaN(Number(k.confidence)) ? "confidence " + Number(k.confidence).toFixed(2) : "", r.rule ? "matched on " + r.rule + (values ? ": " + values : "") : "",
+    k.confirmed_by ? "confirmed by " + k.confirmed_by : k.saved_by ? "saved by " + k.saved_by : ""].filter(Boolean).join(" · ");
+}
+function column(k, i, by) {
+  var row = (k.latest && k.latest.row) || null, fields = row ? Object.keys(row) : [], id = keyField(k).toLowerCase();
+  var chips = row ? '<div class="bp-chips">' + fields.map(function (f) {
+    var isId = f.toLowerCase() === id;
+    var v = shownValue(row[f]), mine = String(v == null ? "" : v).trim().toLowerCase(), all = by[f.toLowerCase()] || [];
+    var differs = !isId && mine !== "" && all.some(function (x) { return x !== mine; });
+    return chip(f, v == null || v === "" ? "empty" : v, [isId ? "key" : "", differs ? "differs" : ""].filter(Boolean).join(" "));
+  }).join("") + "</div>" : '<span class="bp-sub">No copy of this row yet.</span>';
+  // A key alone in its entity is matched to nothing, so it shows no reason and nothing to split.
+  var alone = KEYS.length < 2, reason = alone ? "" : why(k);
+  var rest = (reason ? '<div class="bp-chips">' + chip("Match", reason, "en-why") + "</div>" : "") + chips +
+    (alone ? "" : '<div class="en-actions"><button class="bp-btn" data-split="' + i + '">Not the same</button></div>');
+  return part("people", k.system || k.source, keyOf(k), k.latest && k.latest.last_copy ? "Last copied " + ukDay(k.latest.last_copy) : "", rest, "en-col");
+}
+function draw(d) {
+  KEYS = d.keys || [];
+  SOURCES = d.sources || [];
+  var names = KEYS.map(function (k) { return k.label; }).filter(function (n, i, all) { return n && all.indexOf(n) === i; });
+  $("en-title").textContent = names[0] || (KEYS[0] ? keyOf(KEYS[0]) : "Customer, supplier or person");
+  $("en-names").textContent = names.length > 1 ? "Also known as " + names.slice(1).join("; ") : "";
+  var by = valuesByField(KEYS);
+  var records = (d.records || []).map(function (r) {
+    return '<button class="bp-item" data-open="' + esc(r.record_id) + '"><b>' + esc(r.title) + '</b><span class="bp-sub">' +
+      esc([KINDS[r.kind] || r.kind, r.scope_name, r.recorded_at ? "saved " + ukTime(r.recorded_at) : ""].filter(Boolean).join(" · ")) + "</span></button>";
+  }).join("");
+  $("en-body").innerHTML = '<div class="bp-parts">' + KEYS.map(function (k, i) { return column(k, i, by); }).join("") + "</div>" +
+    '<form class="en-actions" id="en-same"><input id="en-same-key" aria-label="Another record, as source/object/key" placeholder="Another record, as source/object/key" autocomplete="off" spellcheck="false">' +
+    '<button class="bp-btn" type="submit">Same as…</button></form>' +
+    '<div class="en-section"><h3>Records about them</h3>' + (records ? '<div class="en-list">' + records + "</div>" : '<p class="bp-sub">No record names them yet.</p>') + "</div>" +
+    '<div class="en-section"><h3>Latest activity</h3><div id="en-activity"><p class="bp-sub">Reading the copies…</p></div></div>';
+  $("en-same").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var typed = $("en-same-key").value.trim();
+    if (!PLAIN_KEY.test(typed)) { say("Give the other record as source/object/key, such as shop/customers/c-1.", true); return; }
+    confirmAsk(KEYS[0], typed, true);
+  });
+  read("card_entity_activity", { entity: ENTITY }).then(function (a) {
+    var html = (a.activity || []).map(function (s) {
+      return (s.rows || []).map(function (r) {
+        var row = r.row || {};
+        var text = Object.keys(row).filter(function (f) { return row[f] !== null && row[f] !== "" && f !== "id"; }).slice(0, 4)
+          .map(function (f) { return f + ": " + shownValue(row[f]); }).join(" · ");
+        return '<div class="en-act"><b>' + esc((s.system || s.source) + " · " + (r.date ? ukTime(r.date) || r.date : r.object)) + "</b><span>" + breakable(text) + "</span></div>";
+      }).join("");
+    }).join("");
+    $("en-activity").innerHTML = html || '<p class="bp-sub">No activity in the copies yet.</p>';
+  }, function (e) { failed($("en-activity"), e); });
+}
+/** A key as the card's message names it: the key itself where it is plain, or its place on the card. */
+function keyName(k, i) { return PLAIN_KEY.test(keyOf(k)) ? keyOf(k) : "the key in part " + (i + 1) + " of the card"; }
+/** Asks Claude to show the approval card for okb_confirm_match. The card saves nothing itself. */
+function confirmAsk(a, b, same) {
+  if (!a || !UUID.test(String(ENTITY))) return;
+  var ai = KEYS.indexOf(a), first = keyName(a, ai), second = typeof b === "string" ? b : keyName(b, KEYS.indexOf(b));
+  var text = (same ? "Same as: " : "Not the same: ") + first + " and " + second + ", in entity " + ENTITY +
+    ". Show me the approval card for okb_confirm_match with same " + (same ? "true" : "false") + ".";
+  askClaude(text).then(function (ok) {
+    say(ok ? "Asked Claude to show the approval card. Nothing changes until you press Yes on it." : "Type this to Claude: " + text, false);
+  });
+}
+function load(entity, first) {
+  ENTITY = entity;
+  $("en-body").innerHTML = '<p class="bp-sub">Loading…</p>';
+  read("card_entity", { entity: entity }, undefined, first).then(draw, function (e) { failed($("en-body"), e); });
+}
+function openRecord(id) {
+  var panel = $("en-panel");
+  panel.hidden = false;
+  panel.innerHTML = '<p class="bp-sub">Opening the record…</p>';
+  read("card_record", { record: id }, "open").then(function (r) {
+    var payload = Object.assign({}, r.payload || {});
+    delete payload.graph;
+    var rows = Object.keys(payload).filter(function (k) { var v = payload[k]; return v != null && v !== "" && !(typeof v === "object" && !Object.keys(v).length); });
+    panel.innerHTML = '<div class="bp-head"><h3>' + esc(r.title) + '</h3><button class="bp-btn" data-close>Close</button></div>' +
+      '<p class="bp-sub">' + esc([KINDS[r.kind] || r.kind, r.scope_name, "version " + r.version_number, "saved " + ukTime(r.saved_at)].filter(Boolean).join(" · ")) + "</p>" +
+      (rows.length ? '<table class="bp-table"><tbody>' + rows.map(function (k) {
+        var v = payload[k];
+        return "<tr><th>" + esc(k.replace(/_/g, " ")) + "</th><td>" + breakable(typeof v === "object" ? JSON.stringify(v) : v) + "</td></tr>";
+      }).join("") + "</tbody></table>" : "");
+  }, function (e) { failed(panel, e); });
+}
+document.addEventListener("click", function (e) {
+  var t = e.target && e.target.closest ? e.target.closest("[data-split],[data-entity],[data-open],[data-close]") : null;
+  if (!t) return;
+  if (t.hasAttribute("data-close")) { $("en-panel").hidden = true; $("en-panel").innerHTML = ""; return; }
+  if (t.hasAttribute("data-open")) { if (UUID.test(t.getAttribute("data-open"))) openRecord(t.getAttribute("data-open")); return; }
+  if (t.hasAttribute("data-entity")) { if (UUID.test(t.getAttribute("data-entity"))) load(t.getAttribute("data-entity")); return; }
+  // The key leaves the entity, split from the first other key in it.
+  var i = Number(t.getAttribute("data-split")), k = KEYS[i];
+  if (k && KEYS.length > 1) confirmAsk(KEYS[i === 0 ? 1 : 0], k, false);
+});
+var begun = false;
+onNotice["ui/notifications/tool-result"] = function (p) {
+  if (begun) return;
+  begun = true;
+  if (p.isError) { failed($("en-body"), new Error(textOf(p))); return; }
+  takeFirst(p);
+  var given = p.structuredContent || {};
+  // The entity show_entity found comes with its first read, which the card draws with no call of its own.
+  if (given.entity && UUID.test(given.entity)) { load(given.entity, true); return; }
+  $("en-body").innerHTML = '<p class="bp-sub">More than one fits. Pick one:</p><div class="en-list">' + (given.choices || []).map(function (c) {
+    return '<button class="bp-item" data-entity="' + esc(c.entity) + '"><b>' + esc(c.label || c.key) + '</b><span class="bp-code">' + breakable(c.key) + "</span></button>";
+  }).join("") + "</div>";
+};
+</script>

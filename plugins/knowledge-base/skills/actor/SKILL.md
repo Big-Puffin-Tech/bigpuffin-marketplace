@@ -1,6 +1,6 @@
 ---
 name: actor
-description: Use when a person's agent, or an autonomous agent, works in the business's organisational knowledge base (OKB) as one actor. Covers a person's folder, signing in with the actor's own account, and the bigpuffin command. Covers calling OKB's database functions, uploading, listing, downloading and reading files, and searching them and deleting one for good, within that actor's permissions. Not for a business's owner before their knowledge base exists: that is the business analyst's.
+description: Use when a person's agent, or an autonomous agent, works in the business's organisational knowledge base (OKB) as one actor. Covers a person's folder, signing in with the actor's own account, and the bigpuffin command. Covers calling OKB's database functions, uploading, listing, downloading and reading files, and searching them and deleting one for good, within that actor's permissions. Not for a business's owner before their knowledge base exists: that is the assistant's first run, from its own skill.
 ---
 
 # Actor
@@ -11,9 +11,9 @@ through the knowledge-base plugin's tools. OKB is the `okb` schema in the busine
 operation stored in the project's database, such as `okb_get_scopes`, and `rpc` calls one through
 Supabase's REST API.
 
-Changes go through the assistant, `@assistant:assistant`, or for an administrator
-the business analyst, `@business-analyst:business-analyst`. Each asks before each change. A session that is
-neither does not make changes itself with these tools.
+Changes go through the assistant, `@assistant:assistant`, Big Puffin's one agent, for every person, the
+owner and administrators included. It asks before each change. Any other session does not make changes itself
+with these tools.
 
 An **actor** is a person, an agent or an application with access to the project. An actor signs in as a **Supabase
 Auth user**: an account with an email address and password. What the actor may do is what OKB
@@ -21,16 +21,18 @@ grants that account.
 
 ## The owner's setup folder
 
-Read this before sections 1 and 2. A business's owner sets Big Puffin up with the business analyst's
-`business-analyst:setup`, which makes the business's project and signs the owner in. Before it runs, the
+Read this before sections 1 and 2. A business's owner sets Big Puffin up with the assistant's
+`assistant:setup`, which makes the business's project and signs the owner in. Before it runs, the
 owner has no project address or key to give, so this skill gives them no sign-in or `bigpuffin setup` step.
 
-The owner's install makes their folder, `~/bigpuffin`, and names `business-analyst:business-analyst` as
-its agent, with no sign-in. `check_plugins` gives it as `sessionFolder`. It is the owner's setup folder
-when all three hold:
+The owner's install makes their folder, `~/bigpuffin-admin`, or `~/bigpuffin` for an owner set up from the
+website, and names `assistant:assistant` as its agent, with no sign-in. Setup signs it in, and it stays the
+owner's one folder. A folder made before Big Puffin had one agent names `business-analyst:business-analyst`,
+which the knowledge-base plugin's hook treats as the assistant, until `bigpuffin sync` moves it.
+`check_plugins` gives it as `sessionFolder`. It is the owner's setup folder when all three hold:
 
 - `hasActorFile` is false, and the plugin has only its page tools, `run_code` and `check_plugins`;
-- `agent` is `business-analyst:business-analyst`;
+- `agent` is `assistant:assistant`, or its old name `business-analyst:business-analyst`;
 - `madeBySetup` is false, so no session in it has ever been signed in.
 
 A folder whose `madeBySetup` is true belongs to a business already set up, and lost its sign-in. It is
@@ -40,7 +42,7 @@ connected again as "Connect a folder again" says.
 - **Person:** none in this skill. They carry on with setup.
 - **Agent:** calls `check_plugins` before any step of section 1 or 2 in a folder with no sign-in. In the
   owner's setup folder, it says in one sentence that this is the owner's setup folder. Then it loads
-  `business-analyst:setup` with the `Skill` tool, and follows it. It asks for no email, project address
+  `assistant:setup` with the `Skill` tool, and follows it. It asks for no email, project address
   or publishable key, and gives no sign-in or `bigpuffin setup` command.
 - **Evidence:** `check_plugins`'s `sessionFolder`, and the setup skill's first step.
 
@@ -242,9 +244,9 @@ The person can add a folder of their own to a session when they start it, such a
 folder. Claude Code writes the folders added at the start in the session's transcript, and the knowledge-base
 plugin's hook reads them there. A folder added during a session is read in a new session.
 
-The assistant and the business analyst read such a folder, read only. They find its files with
-`Glob` and `Grep`, each given the folder's full path as `path`, and read a file with `Read`. They
-write and change files in the agent folder alone. The agent copies a file into the agent folder with
+The assistant reads such a folder, read only. It finds its files with
+`Glob` and `Grep`, each given the folder's full path as `path`, and reads a file with `Read`. It
+writes and change files in the agent folder alone. The agent copies a file into the agent folder with
 `copy_to_agent_folder`, after the person's agreement. It then uploads the copy, or works on it with
 a page tool.
 
@@ -266,8 +268,7 @@ command connects it again. `check_plugins` gives the folder as `sessionFolder` a
 session.
 
 The owner's setup folder, which has never been signed in, is not connected again here. The agent follows
-"The owner's setup folder" above. A folder whose agent is the business analyst and whose `madeBySetup` is
-true is connected again here, as any other.
+"The owner's setup folder" above. A folder whose `madeBySetup` is true is connected again here, whatever its agent.
 
 1. **Name the folder and what it is missing.**
    - **Person:** asks why the folder's sessions are not uploading, or says the folder is not connected.
@@ -281,9 +282,8 @@ true is connected again here, as any other.
      agent, and where each came from:
      - The email: the account the folder's earlier sessions signed in as, or else the knowledge-base plugin's
        settings.
-     - The agent: the folder's agent setting, or the agent of its earlier sessions, or else the agent
-       the folder's name points to: the business analyst for a name with "admin" in it, and the
-       assistant otherwise.
+     - The agent: the assistant, `assistant:assistant`, Big Puffin's one agent. A folder that named the
+       business analyst, or another of the assistant's old names, gets the assistant.
    - The agent names the email and the agent with where each came from, in one line. When `command`
      is null, it asks for the email before it gives the command.
 3. **Run the command in the Terminal.**
@@ -404,7 +404,7 @@ should then change it. The agent should never repeat it back.
 
 - **The plugin has only its page tools and `check_plugins`:** no one is signed in for this folder.
   The folder has no actor file, and the plugin's settings name no person. The owner's setup folder, which
-  has never been signed in, goes to `business-analyst:setup`, as "The owner's setup folder" says. Any
+  has never been signed in, goes to `assistant:setup`, as "The owner's setup folder" says. Any
   other folder `bigpuffin setup` made is connected again as "Connect a folder again" describes. Any other folder is set up with `okb
   setup`, as section 1 describes, and the person starts a new session.
 - **The plugin does not start, naming `.okb-actor.json`:** the actor file cannot be used. The person

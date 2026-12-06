@@ -3,13 +3,13 @@
 Usage: python3 sop_page.py <model.json> <glossary.json> <in-force.json> <page.html> --picture NAME [--version-id ID] [--brand=<brand.json>]
 
 The in-force file is what okb_routine_in_force returns for the model and the one routine, naming its version in
-force and the approval that put it in force. The model is that version: what okb_get_record returns, {"cutoff",
+force and who saved it and when. The model is that version: what okb_get_record returns, {"cutoff",
 "version", "links"}, read with the version's change_no as p_cutoff, a version on its own, or a page of
 okb_get_history. Any other version is refused. It is a routine model, as the graph skill's "The state machine model"
 sets out. The glossary is what okb_get_reference returns for the glossary. NAME is the picture of the routine's state
 machine page, a file beside the page, as draw_state_machine writes it.
 
-The SOP names the routine's version and its approval on its first page, and holds the routine's purpose, its trigger,
+The SOP names the routine's version, who saved it and when on its first page, and holds the routine's purpose, its trigger,
 each of its states with who does it, what they do, the tool, the checks and its run attributes, the handovers, the
 exceptions, the drawn state machine, and the glossary terms it uses. It sets @page to A4, for the print skill's print_pdf.py. Beside the page, the board skill's
 `page_check.py` writes its outline, and its picture where a Chromium browser is found.
@@ -29,7 +29,7 @@ from page_check import run_lines  # noqa: E402
 esc = a4.esc
 STATE_TYPES = ("start", "activity", "end", "dead_end", "gap")
 TYPE_NAMES = {"start": "Start", "activity": "Step", "end": "End", "dead_end": "Dead end", "gap": "Gap"}
-KIND_NAMES = {"proposed_target": "approved design", "observed_current": "current state, as confirmed"}
+KIND_NAMES = {"proposed_target": "proposed design", "observed_current": "current state"}
 
 
 def natural(text):
@@ -59,13 +59,13 @@ def model_version(value, version_id):
 
 
 def in_force_of(value):
-    """The one routine okb_routine_in_force names, with its version in force and its approval."""
+    """The one routine okb_routine_in_force names, with its version in force, who saved it and when."""
     if value is None:
         raise SystemExit("the in-force file names no model you may read; no page was written")
     if not isinstance(value, dict) or not isinstance(value.get("routines"), list):
         raise SystemExit("the in-force file is not okb_routine_in_force's result; no page was written")
     if not value["routines"]:
-        raise SystemExit("no version of the routine is in force: no approval of it supports a version; no page was written")
+        raise SystemExit("no such routine is in the model's latest saved version; no page was written")
     if len(value["routines"]) > 1:
         names = ", ".join(f"{r['routine'].get('reference', '')} {r['routine'].get('name', '')}".strip() for r in value["routines"])
         raise SystemExit(f"the in-force file names {len(value['routines'])} routines, {names}; call okb_routine_in_force with p_routine "
@@ -139,10 +139,10 @@ def build(version, glossary, picture, in_force=None):
             if name and re.search(r"(?<![\w])" + re.escape(name) + r"(?![\w])", words, re.I):
                 used.append(row)
                 break
-    approval = (in_force or {}).get("approval") or {}
+    saved = in_force or {}
     return {"title": version.get("title", "Routine"), "version_number": version.get("version_number"), "version_id": version.get("version_id"),
             "routine": (f"{named.get('reference', '')} {named.get('name', '')}".strip() if named.get("type") in ("routine", "route_group") else ""),
-            "approval": {"title": approval.get("title", ""), "decided_on": approval.get("decided_on", ""), "decided_by": approval.get("decided_by_name") or ""},
+            "saved": {"on": str(saved.get("saved_on") or "")[:10], "by": saved.get("saved_by_name") or ""},
             "model_kind": payload.get("model_kind"), "purpose": payload.get("description", ""),
             "routines": [{"name": r["label"], "reference": attr(r).get("reference", ""), "text": attr(r).get("description", "")} for r in routines],
             "triggers": [s["id"] for s in triggers], "steps": steps, "handovers": handovers, "exceptions": [s["id"] for s in exceptions],
@@ -157,12 +157,12 @@ def listed(items):
 def fill(data):
     by_id = {s["id"]: s for s in data["steps"]}
     kind = KIND_NAMES.get(data["model_kind"], data["model_kind"] or "model")
-    a = data["approval"]
+    a = data["saved"]
     b = [f"<h1>{esc(data['title'])}{(': ' + esc(data['routine'])) if data['routine'] else ''}</h1>",
          f'<p class="meta">Standard operating procedure, printed from OKB on {esc(a4.printed_on())}, from model version '
          f"{esc(data['version_number'])}, the {esc(kind)}.</p>",
-         f'<p class="meta">Version {esc(data["version_number"])} is the version in force: approved by {esc(a["decided_by"] or "an approver OKB does not name")}'
-         f" on {esc(a['decided_on'])}, in the decision {esc(a['title'])}.</p>",
+         f'<p class="meta">Version {esc(data["version_number"])} is the version in force: saved by {esc(a["by"] or "a person OKB does not name")}'
+         f" on {esc(a['on'])}.</p>",
          "<h2>Purpose</h2>", f"<p>{esc(data['purpose']) or '<span class=none>The model states no purpose.</span>'}</p>"]
     for r in data["routines"]:
         if r["text"]:
@@ -202,9 +202,9 @@ def fill(data):
 
 def outline(data):
     by_id = {s["id"]: s for s in data["steps"]}
-    a = data["approval"]
+    a = data["saved"]
     lines = [f"# SOP: {data['title']}{(': ' + data['routine']) if data['routine'] else ''}", "", f"Model version {data['version_number']}, {data['model_kind']}.", "",
-             f"In force: approved by {a['decided_by'] or 'an approver OKB does not name'} on {a['decided_on']}, in the decision {a['title']}.", "",
+             f"In force: saved by {a['by'] or 'a person OKB does not name'} on {a['on']}.", "",
              "## Purpose", "", data["purpose"] or "None stated.", "", "## Trigger", ""]
     lines += [f"- {by_id[t]['name']}: {by_id[t]['what']}" for t in data["triggers"]] or ["None."]
     lines += ["", "## The state machine", "", f"Picture: {data['picture']}", "", "## Each state", ""]

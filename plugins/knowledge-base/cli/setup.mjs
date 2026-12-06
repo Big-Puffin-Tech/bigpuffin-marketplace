@@ -13,11 +13,11 @@
 // --join is the first sign-in of a person their administrator added with a one-time invitation code: the sign-in asks
 // the code and the password they choose, twice, in place of a password someone gave them. Every other step is the same.
 //
-// The folder is ~/bigpuffin unless --folder names another. A folder set up before under another name, such as
-// ~/okb, keeps working: run setup again with --folder naming it.
+// The folder is ~/bigpuffin unless --folder names another, and the owner's setup folder ~/bigpuffin-admin. A folder set up
+// before under another name, such as ~/okb, keeps working: run setup again with --folder naming it.
 //
-// --owner is the business's owner's setup of Big Puffin, and needs --folder: it makes the folder, names the business
-// analyst as its agent and installs its plugin, then sets Big Puffin up in one run through Supabase's Management API, as owner-setup.mjs describes,
+// --owner is the business's owner's setup of Big Puffin, and needs --folder: it makes the folder, names the assistant
+// as its agent and installs its plugin, then sets Big Puffin up in one run through Supabase's Management API, as owner-setup.mjs describes,
 // and ends with bigpuffin sync in the folder. With --folder-only, as the install script runs it before the owner has a Supabase
 // account, it stops once the folder is made, and the owner then types "Set up Big Puffin" in a session on the folder.
 //
@@ -25,7 +25,7 @@
 // stops the run with Claude Code's or the sign-in's message, and every step before it stays done.
 import process from "node:process";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,17 +34,12 @@ import { readActor } from "../mcp/lib/actor-file.mjs";
 import { nodeMismatch } from "./node-version.mjs";
 import { osMismatch } from "./os-version.mjs";
 import { ownerSetup } from "./owner-setup.mjs";
+import { DEFAULT_AGENT, DEFAULT_FOLDER, MARKETPLACE_NAME, OWNER_AGENT, SETUP_FOLDER, StepFailed, installAgentPlugin, makeFolder, writeAgentSetting } from "./folders.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** The marketplace this command runs from, such as Claude Code's copy of the bigpuffin marketplace. */
 export const MARKETPLACE = resolve(HERE, "../../..");
-/** The marketplace's name in Claude Code, which each plugin's id ends with. */
-export const MARKETPLACE_NAME = "bigpuffin";
-export const DEFAULT_AGENT = "assistant:assistant";
-/** The agent of the owner's folder while OKB is set up. */
-export const OWNER_AGENT = "business-analyst:business-analyst";
-/** The folder's name in the home folder when --folder is left out. */
-export const DEFAULT_FOLDER = "bigpuffin";
+export { DEFAULT_AGENT, DEFAULT_FOLDER, MARKETPLACE_NAME, OWNER_AGENT, SETUP_FOLDER };
 /** What the owner types in a session on their folder to start setup. */
 export const OWNER_PHRASE = "Set up Big Puffin";
 
@@ -64,12 +59,15 @@ the first password.
 --join is for a person their administrator added with a one-time invitation code. The sign-in asks for the code
 and a password you choose, twice, and needs --url and --key.
 
---owner is for the business's owner. It makes the folder, names the business analyst, ${OWNER_AGENT}, as the
+--owner is for the business's owner. It makes the folder, ~/${SETUP_FOLDER} with --folder-only unless --folder names another, names the assistant, ${OWNER_AGENT}, as the
 folder's agent, and installs its plugin. Then it sets Big Puffin up in one run: it asks for a Supabase access token,
 your business's name, your name, your email and the password you choose, builds your Big Puffin knowledge base in your
 Supabase project, and makes the settings of Big Puffin's connector. Run it again after a stop, and it carries on.
 --folder-only stops once the folder is made, with no sign-in and no bigpuffin sync. The owner then types
-"${OWNER_PHRASE}" in a session opened on the folder.`;
+"${OWNER_PHRASE}" in a session opened on the folder.
+
+The owner's folder works with the assistant, as every folder does. It does the owner's administrator work, such as
+setup, staff, grants and approvals, as well as routines and records.`;
 
 const VALUED = ["--email", "--folder", "--agent", "--url", "--key"];
 
@@ -125,58 +123,6 @@ export function marketplaceAgents(marketplace = MARKETPLACE) {
   return agents;
 }
 
-// On Windows, claude may be a .cmd that only a shell runs, and a shell takes one command line.
-const shellWord = word => /[\s"&|<>^]/.test(word) ? `"${word.replaceAll('"', '\\"')}"` : word;
-const claude = args => process.platform === "win32"
-  ? spawnSync(`claude ${args.map(shellWord).join(" ")}`, { encoding: "utf8", shell: true, stdio: ["ignore", "pipe", "pipe"] })
-  : spawnSync("claude", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-
-class StepFailed extends Error {}
-
-/** Runs one claude command, prints its message, and stops the run when it fails. */
-function runClaude(args, say) {
-  const ran = claude(args);
-  const text = `${ran.stdout ?? ""}${ran.stderr ?? ""}`.trim();
-  if (ran.error || ran.status !== 0) {
-    const why = ran.error?.code === "ENOENT" || process.platform === "win32" && /is not recognized/.test(text)
-      ? "The claude command was not found. Install Claude Code's command-line tool, then run setup again."
-      : text || `claude ${args.join(" ")} stopped with exit code ${ran.status}.`;
-    throw new StepFailed(why);
-  }
-  // A folder signed in with --folder needs none of the plugin's own settings.
-  const shown = text.replace(/^Installing plugin "[^"]+"\.\.\./, "").split(/\r?\n/).filter(line => !/userConfig options? not yet set/.test(line)).join("\n");
-  if (shown) say(shown);
-  return ran.stdout ?? "";
-}
-
-/** The JSON a claude list command prints, or [] when it prints none. */
-function claudeList(args) {
-  const ran = claude([...args, "--json"]);
-  if (ran.error || ran.status !== 0) return [];
-  try { return JSON.parse(ran.stdout); } catch { return []; }
-}
-
-function makeFolder(folder, say) {
-  if (existsSync(folder)) { say(`${folder} is already there.`); return; }
-  mkdirSync(folder, { recursive: true });
-  say(`Made ${folder}.`);
-}
-
-/** Writes the folder's .claude/settings.json with the agent, keeping every other setting in it. */
-function writeAgentSetting(folder, agent, say) {
-  const file = join(folder, ".claude", "settings.json");
-  let settings = {};
-  if (existsSync(file)) {
-    try { settings = JSON.parse(readFileSync(file, "utf-8")); }
-    catch { throw new StepFailed(`${file} is not JSON. Correct it or delete it, and run setup again.`); }
-    if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new StepFailed(`${file} is not a settings file. Correct it or delete it, and run setup again.`);
-    if (settings.agent === agent) { say(`${file} already names the ${agent} agent.`); return; }
-  }
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify({ ...settings, agent }, null, 2)}\n`);
-  say(`${file} names the ${agent} agent.`);
-}
-
 /** True when a saved sign-in for the email on the project is on this computer. */
 const signedIn = (home, ref, email) => existsSync(join(home, ".config", "supabase-auth", ref, `${email}.json`));
 
@@ -198,7 +144,7 @@ function runSync(syncArgs, folder, say) {
  * Returns 0 when every step is done, 1 when a step failed, and 2 for a wrong command line. With --owner, and without
  * --folder-only, it returns a promise of owner-setup.mjs's exit code, which may also be 3, run again later.
  */
-export function setup(argv, { home = homedir(), signInArgs, signInPath, syncArgs = [resolve(HERE, "bigpuffin.mjs"), "sync"], marketplace = MARKETPLACE, say = line => process.stdout.write(`${line}\n`), fail = line => process.stderr.write(`${line}\n`) } = {}) {
+export function setup(argv, { home = homedir(), cwd = process.cwd(), signInArgs, signInPath, syncArgs = [resolve(HERE, "bigpuffin.mjs"), "sync"], marketplace = MARKETPLACE, say = line => process.stdout.write(`${line}\n`), fail = line => process.stderr.write(`${line}\n`) } = {}) {
   let o;
   try { o = parseSetup(argv); }
   catch (err) { fail(`${err.message}\n${SETUP_USAGE}`); return 2; }
@@ -207,19 +153,14 @@ export function setup(argv, { home = homedir(), signInArgs, signInPath, syncArgs
   try {
     const agents = marketplaceAgents(marketplace);
     if (!agents.includes(o.agent)) throw new StepFailed(`${o.agent} is not an agent in the ${MARKETPLACE_NAME} marketplace. Its agents are: ${agents.join(", ")}.`);
-    const folder = resolve(o.folder ?? join(home, DEFAULT_FOLDER));
+    const folder = resolve(o.folder ?? join(home, o.owner ? SETUP_FOLDER : DEFAULT_FOLDER));
     makeFolder(folder, say);
     writeAgentSetting(folder, o.agent, say);
-    const plugin = o.agent.split(":")[0];
-    if (claudeList(["plugin", "list"]).some(p => p.id === `${plugin}@${MARKETPLACE_NAME}`)) say(`The ${plugin} plugin is already installed.`);
-    else {
-      say(`Installing ${plugin}@${MARKETPLACE_NAME}.`);
-      runClaude(["plugin", "install", `${plugin}@${MARKETPLACE_NAME}`], say);
-    }
+    installAgentPlugin(o.agent, say);
     if (o.owner) {
       if (!o.folderOnly) {
         // Setup ends in the folder with bigpuffin sync, which installs the business's own release of its plugins.
-        const endFolder = f => runSync(syncArgs, f, say);
+        const endFolder = f => { runSync(syncArgs, f, say); };
         return ownerSetup(["--folder", folder], { say, endFolder });
       }
       say(`Done. Start a new Code session on ${folder}, and type: ${OWNER_PHRASE}`);

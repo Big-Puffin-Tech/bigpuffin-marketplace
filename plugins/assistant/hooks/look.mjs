@@ -29,3 +29,6 @@ export const LOOK = {
 }
 
 export const HOME_TEXT = 'What is outstanding?'
+
+/** What the Help button sends as the person, which the served support skill answers with the help card. */
+export const HELP_TEXT = 'Help'

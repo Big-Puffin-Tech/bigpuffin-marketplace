@@ -1,8 +1,8 @@
-// Confines the assistant's and the business analyst's Write and Edit to files directly inside the
+// Confines the assistant's Write and Edit to files directly inside the
 // agent folder. Refuses any agent's Write and Edit of an actor file; any other agent's other Write and
 // Edit go ahead. Reads the tool call from stdin, as Claude Code's PreToolUse hooks receive it. The
 // folder is the session's folder when it holds an actor file; otherwise it is the knowledge-base plugin's
-// agent_folder setting, CLAUDE_PLUGIN_OPTION_AGENT_FOLDER, as the knowledge-base server chooses its own. The business analyst is
+// agent_folder setting, CLAUDE_PLUGIN_OPTION_AGENT_FOLDER, as the knowledge-base server chooses its own. The assistant is
 // held so in every folder, before, during and after setup.
 import { lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
