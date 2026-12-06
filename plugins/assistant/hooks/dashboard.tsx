@@ -2,12 +2,14 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import { folderFiles, isBigPuffinFolder } from './folder.ts'
+import { MARK_PNG, MARK_SVG } from './icon.ts'
 import { makeColors } from './make-colors.js'
 import { HELP_TEXT, HOME_TEXT, LOOK } from './look.mjs'
 
 const { theme } = makeColors(LOOK)
 
-// Big Puffin's look and its Dashboard and Help buttons, drawn only in a Big Puffin folder. Dashboard sends "What is
+// Big Puffin's look and its row above the prompt, drawn only in a Big Puffin folder: Big Puffin's mark, then the
+// Dashboard and Help buttons, at the right of the row. Dashboard sends "What is
 // outstanding?" as the person, which draws the home card. Help sends "Help" as the person, which draws the help card:
 // what the person can do with Big Puffin. While bigpuffin work runs the business's device jobs on this computer, the
 // row also says "Helping with N jobs", read every few seconds from the lock file it holds in the folder.
@@ -82,14 +84,20 @@ export const register: Register = on => {
     }
     const { Box, Button, Text } = $.ui.resolve(e)
     const jobs = await read($, helping)
+    // The terminal draws the mark as a picture two cells wide and one tall; the desktop, editor and phone as a vector.
+    const mark =
+      e.surface === 'terminal'
+        ? $.ui.resolve(e).Image({ key: 'mark', source: { png: MARK_PNG }, columns: 2, rows: 1, alt: ' ' })
+        : $.ui.resolve(e).Svg({ source: MARK_SVG, alt: 'Big Puffin', width: 18, height: 18 })
 
     // The app's own button, as measured in the Claude desktop app: rounded, one line tall, and a label the app makes
     // readable in light and dark. A colour of our own around it left the label unreadable in one mode or the other.
     return (
-      <Box flexDirection="row">
+      <Box flexDirection="row" justifyContent="flex-end" alignItems="center" gap="sm">
+        {jobs > 0 ? <Text key="helping" dimColor>{helpingLine(jobs)}</Text> : null}
+        {mark}
         <Button key="dashboard" label="Dashboard" onPress={() => void $.prompt.submit({ text: HOME_TEXT, asUser: true })} />
         <Button key="help" label="Help" onPress={() => void $.prompt.submit({ text: HELP_TEXT, asUser: true })} />
-        {jobs > 0 ? <Text key="helping" dimColor> {helpingLine(jobs)}</Text> : null}
       </Box>
     )
   })

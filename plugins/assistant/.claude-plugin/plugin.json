@@ -1,7 +1,7 @@
 {
   "name": "assistant",
   "description": "Big Puffin's assistant, the one agent of every person in a business, its owner and administrators included, for their business's Big Puffin knowledge base, the organisational knowledge base (OKB), with the Dashboard button, which asks what is outstanding, the setup skill, which sets Big Puffin up, the update skill, which applies Big Puffin's signed upgrades, and the plugins skill, which updates the business's plugins on the computer. Big Puffin's connector serves the skills every business gets.",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "author": {
     "name": "Big Puffin"
   },
