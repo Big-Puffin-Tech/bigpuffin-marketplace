@@ -1,6 +1,6 @@
 ---
 name: code
-description: Use when a person asks for analysis, a model, a cleaned or joined data set, or a chart from data. The agent runs Python or JavaScript with the knowledge-base plugin's run_code tool, on the agent folder and the folders added to the session. It builds a live Excel model with create_workbook and changes one with edit_workbook. It names each file it made, and uploads one to OKB only with the person's yes. It runs in one of three modes: human only, AI guided or human directed.
+description: Use when a person asks for analysis, a model, a cleaned or joined data set, or a chart from data. The agent runs Python or JavaScript with the knowledge-base plugin's run_code tool, on the agent folder and the folders added to the session. It builds a live Excel model with create_workbook and changes one with edit_workbook. It names each file it made, and uploads one to OKB only with the person's approval. It runs in one of three modes: human only, AI guided or human directed.
 ---
 
 # Running code on data
@@ -49,10 +49,10 @@ A live model the person changes, with inputs and formulas, is a workbook, as "Li
 
 - **Responsible:** the person.
 - **Person:** writes down the result they want, and the name of each file it goes in.
-- **The agent:** says what the code will work out. Names each file the run will make in the agent folder, such as `fees-model.xlsx` and `fees-chart.png`. Each name is a new one. Waits for the person's yes before a run that writes a file. Runs code that only prints at once.
-- **Evidence:** the person's yes, and the file names.
+- **The agent:** says what the code will work out. Names each file the run will make in the agent folder, such as `fees-model.xlsx` and `fees-chart.png`. Each name is a new one. Waits for the person's approval before a run that writes a file. Runs code that only prints at once.
+- **Evidence:** the person's approval, and the file names.
 
-**AI guided:** the agent gives the person the result and the file names, and waits for their yes.
+**AI guided:** the agent gives the person the result and the file names, and waits for their approval.
 
 ## 3. Run the code
 
@@ -78,10 +78,10 @@ When `ok` is false, the agent reads `stderr` and `problem`, puts the code right,
 
 - **Responsible:** the person.
 - **Person:** uploads the file to its scope in OKB: `bigpuffin upload_file bucket=<scope's code> path=<path> file=<file name>`, in the agent folder.
-- **The agent:** uploads a file the run made only with the person's yes, in words in the chat. Before the upload, it shows one table: the file, made by the agent, the scope and the path, as the `knowledge-base:actor` skill's upload gives it. Then it calls `upload_file`.
+- **The agent:** uploads a file the run made only with the person's approval, in words in the chat. Before the upload, it shows one table: the file, made by the agent, the scope and the path, as the `knowledge-base:actor` skill's upload gives it. Then it calls `upload_file`.
 - **Evidence:** the upload's result.
 
-**AI guided:** the agent gives the person the file and the scope, and waits for their yes.
+**AI guided:** the agent gives the person the file and the scope, and waits for their approval.
 
 ## Live workbook models
 
@@ -93,7 +93,7 @@ A workbook is for a model a person works in, never for the glossary, the data di
 
 1. **Agree the model.**
    - **Person:** writes down each input, each figure the model works out, and the workbook's name.
-   - **The agent:** names the inputs, the figures and the new workbook, such as `fees-model.xlsx`, and waits for the person's yes.
+   - **The agent:** names the inputs, the figures and the new workbook, such as `fees-model.xlsx`, and waits for the person's approval.
 2. **Build it.**
    - **Person:** builds the workbook in a spreadsheet program, with an Inputs sheet.
    - **The agent:** calls `create_workbook` with `new_file`, the sheets and their rows, and the model's `names`, `formats` and `rules`. The inputs go on a sheet of their own, named `Inputs`, each with its input rule and its name, such as `fee_rate` for `Inputs!B2`. Every other figure is a formula that uses the names, such as `=fee_rate*sale_price`, with its number format. Each formula's brackets, sheets and names are checked first. On any problem, nothing is written, and every problem is returned; the agent puts each one right and calls it again.

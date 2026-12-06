@@ -1,4 +1,4 @@
-// The humanizer plugin's checks, version 0.2.2, from its translate skill (Agent Bench, MIT licence),
+// The humanizer plugin's checks, version 0.3.3, from its translate skill (Agent Bench, MIT licence),
 // copied as the file's own header asks, unchanged below this header.
 // Replace it whole, from a newer version of the humanizer plugin.
 
@@ -68,8 +68,10 @@ const WAFFLE =
 //
 // Decidable by form: a task number has a shape, and so does a date.
 const INTERNAL = new RegExp([
-  "\\btasks?\\s*#?\\d+",
-  "|\\b(?:plan|prd|spec|ticket|issue|epic|story)\\s*#?\\d+(?:\\.\\d+)*",
+  // The gap before the number stays on one line. Across a line break, "Change
+  // plan" and "288" are a label and the count beside it, not a plan number.
+  "\\btasks?[^\\S\\n]*#?\\d+",
+  "|\\b(?:plan|prd|spec|ticket|issue|epic|story)[^\\S\\n]*#?\\d+(?:\\.\\d+)*",
   "|\\bPRD\\b",
   "|\\b\\d{4}-\\d{2}-\\d{2}\\b",
   "|\\b(?:episode|postmortem|post-mortem|incident report)\\b",
@@ -142,6 +144,32 @@ const ELEVATION =
 // Across 333 documents in five folders no other sentence had either shape.
 const LEGEND =
   /\b(?:lettered|numbered)\s+(?:[A-Z]|\d+)\s+to\s+(?:[A-Z]|\d+)\b|\bso (?:they|it|these|the \w+) (?:are|is) not confused with\b/i;
+
+// "Yes" used as a noun. "Save lesson 3 with your yes" was put to a person in a
+// question, and nobody says it. People ask for approval, and a person approves.
+// The words before it are a closed list: a possessive or "whose", "one", or "on", "with",
+// "after" or "without", or "for", "get", "until" or "before" with "a", "the" or
+// "one". A capital "Yes" after them counts too: "on their Yes" and "the card's
+// Yes" make the button a thing a person gives. A button named on its own passes,
+// as in "Press Yes", "On Yes, it saves", "with Yes and Not now" or "the Yes
+// button", and so does a quoted "yes" or "type yes", which is the answer itself.
+//
+// A word and 's is a possessive, except where 's is "is": "That's yes" and "The
+// answer's yes" give the answer. "yes button" and "yes or no" name the answers.
+const YES_AS_A_NOUN = new RegExp(
+  "\\b(?:" +
+    "(?:[Yy]our|[Tt]heir|[Hh]is|[Hh]er|[Oo]ur|[Mm]y|[Ii]ts|[Ww]hose|[Oo]ne" +
+    "|(?!(?:[Tt]hat|[Ii]t|[Ww]hat|[Tt]here|[Hh]ere|[Ww]ho|[Ww]here|[Hh]ow|[Ll]et|[Aa]nswer|[Rr]eply|[Rr]esponse|[Vv]ote|[Rr]esult|[Vv]erdict)['\u2019]s)\\w+['\u2019]s|\\w+s['\u2019]" +
+    "|(?:[Oo]n|[Ww]ith|[Aa]fter|[Ww]ithout|[Ff]or|[Gg]ets?|[Gg]ot|[Gg]etting|[Uu]ntil|[Bb]efore) (?:a|the|one)" +
+    ") [Yy]es" +
+    // "On Yes" and "with Yes" name the button, so a bare preposition counts only a lower-case yes.
+    "|(?:[Oo]n|[Ww]ith|[Aa]fter|[Ww]ithout) yes" +
+  ")\\b" +
+  "(?![- ](?:or|and)[- ](?:(?:a|the|one) )?(?:[Nn]o|[Oo]ther)\\b|[- ][Bb]uttons?\\b)"
+);
+
+/** Whether a text uses yes as a noun, outside quotations and code. */
+export const yesAsANoun = (text) => YES_AS_A_NOUN.test(quotationsRemoved(String(text ?? "")));
 
 // A general rule, then "Here" standing in for "in this project" before the
 // example. "Interview the person who owns the routine. Here that was the head of operations."
@@ -244,11 +272,15 @@ const paragraphs = (text) =>
 // A document that quotes prose it rejects names the wrong word on purpose.
 // Removing quotations took the false positives on the register's own files from
 // four to none, so the term check reads this rather than the raw text.
-const withoutQuotations = (text) =>
+const quotationsRemoved = (text) =>
   withoutCode(text)
     .replace(/"[^"]{0,300}"/g, " ")
     .replace(/[\u201C][^\u201D]{0,300}[\u201D]/g, " ")
-    .replace(/^\s*>.*$/gm, " ")
+    .replace(/[\u2018][^\u2019]{0,300}[\u2019]/g, " ")
+    .replace(/^\s*>.*$/gm, " ");
+
+const withoutQuotations = (text) =>
+  quotationsRemoved(text)
     .replace(/^\s*\|.*$/gm, " ")
     // A list item that is nothing but comma-separated single words is a
     // glossary of those words, not prose that uses two of them. Rule 17
@@ -279,6 +311,9 @@ export function check(text) {
   // Quoted examples of the shape are citations, not the writer's own legend.
   if (LEGEND.test(withoutQuotations(text))) push("legend", LEGEND.exec(withoutQuotations(text))[0]);
   if (ELEVATION.test(text)) push("elevation", ELEVATION.exec(text)[0].trim());
+  // A quoted "your yes" is a citation of the form, not the writer's own.
+  const yes = YES_AS_A_NOUN.exec(quotationsRemoved(text));
+  if (yes) push("yes-as-a-noun", `${yes[0]}: say approval or approve`);
 
   const pivots = withoutCode(text).replace(/^\s*>.*$/gm, " ").match(HERE_PIVOT) || [];
   if (pivots.length >= HERE_PIVOT_LIMIT) {
@@ -315,3 +350,121 @@ export function check(text) {
 
 /** True when the passage breaks nothing this file can decide. */
 export const passes = (text) => check(text).length === 0;
+
+// Limits on a whole HTML page, from the noslop rules for pages someone else
+// reads. Each is a count of markup, so each belongs here:
+//
+// - at most 1 table on a page
+// - at most 10 words in a table cell
+// - at most 4 sections, where a section is what an <h2> heads
+// - at most 5 items in a list
+//
+// The section limit does not apply to a guide, which uses one step per screen,
+// or to slides, which use one idea per slide. Markup cannot tell those forms
+// from a report, so the caller says which form the page is.
+//
+// Two of the noslop limits are left out because they depend on layout, not
+// markup: 50 to 120 words on the first screen, and 2 lines to a paragraph. Both
+// need the page rendered at a known width.
+export const MAX_TABLES = 1;
+export const MAX_CELL_WORDS = 10;
+export const MAX_SECTIONS = 4;
+export const MAX_LIST_ITEMS = 5;
+const FORMS_WITHOUT_SECTION_LIMIT = ["guide", "slides"];
+
+// Tags that end a line of text when a browser draws them. Every other tag sits
+// inside a line, so it becomes a space and the words on either side stay apart.
+const BLOCK_TAG =
+  /<\/?(?:address|article|aside|blockquote|br|caption|dd|details|dialog|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|summary|table|tbody|td|tfoot|th|thead|title|tr|ul|text|button|option|label)\b[^>]*>/gi;
+
+const ENTITY = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+const decode = (s) =>
+  s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
+    if (e[0] === "#") {
+      const n = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isFinite(n) ? String.fromCodePoint(n) : m;
+    }
+    return ENTITY[e.toLowerCase()] ?? m;
+  });
+
+// Code, styles and comments are not read by anyone, and a published artifact
+// carries a runtime script that is not the author's.
+const withoutHiddenMarkup = (html) =>
+  String(html)
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|template|noscript)\b[\s\S]*?<\/\1>/gi, " ");
+
+/**
+ * The text a reader sees on an HTML page, one block to a paragraph, so that
+ * `check()` reads labels and headings as lines rather than as one run of markup.
+ *
+ * @param {string} html
+ * @returns {string}
+ */
+export function pageText(html) {
+  return withoutHiddenMarkup(html)
+    // Code shown on a page is not prose, as a fenced block is not in Markdown.
+    .replace(/<(pre|code)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(BLOCK_TAG, "\n\n")
+    // An element that closes straight into the next one is a separate label,
+    // such as a name and its count side by side in a row. Joined, "Change plan"
+    // and "288" read as a plan number. Inline markup inside a sentence has text
+    // between the tags, so it stays one line.
+    .replace(/<\/[a-z][^>]*>\s*<[a-z][^>]*>/gi, "\n\n")
+    .replace(/<[^>]*>/g, " ")
+    .split(/\n\s*\n/)
+    .map((b) => decode(b).replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+const textWords = (html) =>
+  decode(String(html).replace(/<[^>]*>/g, " ")).split(/\s+/).filter(Boolean).length;
+
+/**
+ * Every rule this file can decide, applied to one HTML page: the prose rules on
+ * its visible text, and the page limits on its markup.
+ *
+ * @param {string} html
+ * @param {{form?: string}} [options] the page's form, such as "report", "guide" or "slides"
+ * @returns {Array<{rule: string, at: string}>} empty when the page passes
+ */
+export function checkPage(html, { form } = {}) {
+  const out = check(pageText(html));
+  const push = (rule, at) => out.push({ rule, at: String(at).slice(0, 80) });
+  const markup = withoutHiddenMarkup(html);
+
+  const tables = (markup.match(/<table\b/gi) || []).length;
+  if (tables > MAX_TABLES) push("too-many-tables", `${tables} tables`);
+
+  const sections = (markup.match(/<h2\b/gi) || []).length;
+  if (sections > MAX_SECTIONS && !FORMS_WITHOUT_SECTION_LIMIT.includes(form)) {
+    push("too-many-sections", `${sections} sections`);
+  }
+
+  // One pass over the tags that matter, with a stack, so a list inside a list
+  // counts its own items and a cell's text is measured between its own tags.
+  const lists = [];
+  const cells = [];
+  for (const m of markup.matchAll(/<(\/?)(ul|ol|li|td|th)\b[^>]*>/gi)) {
+    const closing = m[1] === "/";
+    const tag = m[2].toLowerCase();
+    if (tag === "ul" || tag === "ol") {
+      if (!closing) lists.push(0);
+      else if (lists.length) {
+        const n = lists.pop();
+        if (n > MAX_LIST_ITEMS) push("list-too-long", `${n} items in one list`);
+      }
+    } else if (tag === "li") {
+      if (!closing && lists.length) lists[lists.length - 1] += 1;
+    } else if (!closing) {
+      cells.push(m.index + m[0].length);
+    } else if (cells.length) {
+      const inner = markup.slice(cells.pop(), m.index);
+      const n = textWords(inner);
+      if (n > MAX_CELL_WORDS) push("cell-too-long", `${n} words: ${pageText(inner)}`);
+    }
+  }
+
+  return out;
+}

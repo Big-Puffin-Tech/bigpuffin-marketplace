@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { READ_LIMIT, readAgentFile } from "./read.mjs";
 import { createHash } from "node:crypto";
 import { agentFiles, agentJson, callFunction, callRpc, currentUser, downloadObject, folderPath as agentFolderPath, listObjects, placeAt, sessionAccess, signInLevel, uploadObject, uploadSource, writeAgentFile, PROJECT_REF, ROW_LIMIT } from "./session.mjs";
-import { sessionFolderStatus } from "./session-folder.mjs";
+import { sessionFolderStatus, businessSignInCommand } from "./session-folder.mjs";
 import { posixQuote, powershellQuote, shellQuote } from "./shell-quote.mjs";
 import { CONNECT_TOOL, callSystem, MASTER_LOAD_TOOL, openConnect, startMasterLoad, SYSTEM_TOOL } from "./system.mjs";
 import { embeddingReady, loadModel } from "./embedding.mjs";
@@ -305,8 +305,16 @@ export const TOOLS = [
   },
   {
     name: "check_plugins",
-    description: "Compare the plugins installed on this computer from the bigpuffin marketplace with the newest release in the business's Plugins scope in OKB, signed in as the person. It reads the newest release with a MANIFEST that carries Big Puffin's signature and whose plugin.json files match it, and changes nothing in OKB or on the computer. Returns the release, and behind: each installed plugin whose version is lower than the release's, with both versions. With behind empty, or no release in the scope, the reply says nothing about plugins. Also returns sessionFolder, the session's folder: its full path, hasActorFile, hasAgentSetting and agent, madeBySetup, isAgentFolder and connected. A disconnected folder setup made also gives earlier: the agent, the email and the project its earlier sessions had, and reconnect: the command that connects it again. uploadProblems holds the last lines of the folder's sessions/upload-problems.log written since its last upload.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    description: "Compare the plugins installed on this computer from the bigpuffin marketplace with the newest release in the business's Plugins scope in OKB, signed in as the person. It reads the newest release with a MANIFEST that carries Big Puffin's signature and whose plugin.json files match it, and changes nothing in OKB or on the computer. Returns the release, and behind: each installed plugin whose version is lower than the release's, with both versions. With behind empty, or no release in the scope, the reply says nothing about plugins. Also returns sessionFolder, the session's folder: its full path, hasActorFile, hasAgentSetting and agent, madeBySetup, isAgentFolder and connected. A disconnected folder setup made also gives earlier: the agent, the email and the project its earlier sessions had, and reconnect: the command that connects it again. uploadProblems holds the last lines of the folder's sessions/upload-problems.log written since its last upload. Given the person's email and their business's short name, for a person whose business already uses Big Puffin, it also returns signIn: the one command, with the plugin's own script by its full path, that signs them in to that business with bigpuffin setup --business, with --join when invited is true for a new person with an invitation code, with the folder and agent it uses, or a problem. It works with no one signed in.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        email: { type: "string", description: "The person's email for their business's Big Puffin knowledge base, to build signIn." },
+        business: { type: "string", description: "The business's short name, the last part of https://mcp.bigpuffin.dev/<short name>, or that address, to build signIn." },
+        invited: { type: "boolean", description: "True when the person has a one-time invitation code from an administrator and has never signed in: signIn's command then adds --join, and asks the code and a password they choose at its hidden prompts." },
+      },
+      additionalProperties: false,
+    },
   },
   {
     name: "copy_to_agent_folder",
@@ -807,7 +815,8 @@ export function createTools({ ref, email, agentFolder = null, defaultSchema = nu
       if (name === "export_records") return asContent(await exportRecords(args ?? {}));
       if (name === "check_plugins") {
         const folder = sessionFolderStatus(sessionFolder, { agentFolders, configDir });
-        return asContent({ ...await checkPlugins(), ...(folder ? { sessionFolder: folder } : {}) });
+        const signIn = args?.email !== undefined || args?.business !== undefined ? { signIn: businessSignInCommand(folder, { email: args.email, business: args.business, invited: args.invited === true }) } : {};
+        return asContent({ ...await checkPlugins(), ...(folder ? { sessionFolder: folder } : {}), ...signIn });
       }
       if (name === "copy_to_agent_folder") return asContent(copyIn(args?.source_file, args?.new_file));
       if (name === "system") return asContent(await callSystem(access, args ?? {}));

@@ -40,11 +40,57 @@ connected again as "Connect a folder again" says.
 
 - **Responsible:** the business's owner.
 - **Person:** none in this skill. They carry on with setup.
-- **Agent:** calls `check_plugins` before any step of section 1 or 2 in a folder with no sign-in. In the
-  owner's setup folder, it says in one sentence that this is the owner's setup folder. Then it loads
+- **Agent:** calls `check_plugins` before any step of section 1 or 2 in a folder with no sign-in. When the person
+  says their business already uses Big Puffin, or asks to sign in, it follows "Sign in to a business already set up"
+  below, and none of this section. Otherwise, in the owner's setup folder, it says in one sentence that this is the owner's setup folder. Then it loads
   `assistant:setup` with the `Skill` tool, and follows it. It asks for no email, project address
   or publishable key, and gives no sign-in or `bigpuffin setup` command.
 - **Evidence:** `check_plugins`'s `sessionFolder`, and the setup skill's first step.
+
+## Sign in to a business already set up
+
+Big Puffin is set up once for each business. A person whose business already uses
+Big Puffin, on a new computer or in a new folder, signs in to it and never sets it up again. They say "Sign me in to
+Big Puffin", or that their business already uses Big Puffin, that they have an account, or that they have an invitation
+code. They need only their email and their business's short name, the last part of the business's Big Puffin address,
+`https://mcp.bigpuffin.dev/<short name>`. An administrator can tell them it. A new person also needs the one-time
+invitation code an administrator gave them.
+
+- **Responsible:** the person signing in.
+- **Person:** gives their email and the business's short name, or its Big Puffin address, and says whether they have an
+  invitation code. Then they click **Run** on the command, and type their password at its hidden prompt. With an
+  authenticator app on the account, they also type its six-digit code. A new person types their invitation code and
+  chooses a password, twice, at its hidden prompts.
+- **The agent:** asks in one question for the email, the short name, and whether they have an invitation code they
+  have not used yet, and nothing else. It never asks for the code itself. It calls `check_plugins` with `email`,
+  `business`, and `invited` true when they have an unused code. Its `signIn` gives the one command, with the plugin's own `bigpuffin.mjs`
+  by its full path, and the folder it signs in, with `@assistant:assistant`:
+  - in a session on a folder that names an agent and is not signed in, such as the `bigpuffin-admin` folder the
+    website's steps made, that folder;
+  - otherwise `~/bigpuffin`.
+
+  It says in one line which folder the command signs in. It gives `signIn.command` as it is, alone in a single
+  fenced code block tagged `bash`, which the desktop app gives a Run button, and waits. When `signIn.problem` is set, it
+  says the problem in one line and asks again for what it names. It never asks for the project's address or publishable
+  key: `bigpuffin setup --business` reads both from Big Puffin's connector. It never asks for, or accepts, a password or an
+  invitation code.
+- **The command:** finds the business on Big Puffin's connector, makes the folder when it is not there, writes its agent,
+  installs the agent's plugin, signs in with the password typed at its prompt, and runs `bigpuffin sync`. With
+  `--join`, it first spends the invitation code at the business's `okb-join`, which makes the person's sign-in with the
+  password they chose. It ends "Done. Start a new Code session on <folder>, and type: who am I?".
+- **When it stops:**
+  - "No business uses Big Puffin under the short name …": the agent asks the person to check the short name with an
+    administrator.
+  - "Supabase refused the sign-in": the email or password is wrong. A forgotten password is reset as "Problems" below
+    says.
+  - "That email and invitation code do not match an open invitation": the email or code is wrong, or the code is used
+    or more than 7 days old. The person checks both, or an administrator makes a new code with their assistant.
+  - The person has no account and no invitation code: the agent says an administrator adds them with their assistant,
+    and gives them a one-time invitation code, and stops. Owning the business's Supabase project does not change this.
+- **Evidence:** the command's last line, and `whoami` in a new session on the folder.
+
+Owning the business's Supabase project gives no Big Puffin account. The person signs in with an account the business's knowledge
+base holds, or an administrator adds them.
 
 ## 1. One folder per person
 
@@ -195,7 +241,7 @@ A person can check the session without the agent:
 
 The agent reads and changes OKB's data, and uploads and lists files, as the actor. The agent
 uploads files directly inside the agent folder, where the person puts files for it and it saves its
-own. The actor's permissions, and the person's yes before each upload, decide what is uploaded.
+own. The actor's permissions, and the person's approval before each upload, decide what is uploaded.
 
 | Tool | What it does |
 |---|---|
@@ -208,8 +254,8 @@ own. The actor's permissions, and the person's yes before each upload, decide wh
 | `read_file` | reads one file in the agent folder or in a folder within it, and gives the agent its content, or lists a folder there, as "Reading a file" describes |
 | `copy_to_agent_folder` | copies one file from a folder added to the session when it started into a new file directly in the agent folder, for an upload or a page tool, as "A folder added to the session" describes |
 | `check_plugins` | at the start of a session: each plugin installed from the bigpuffin marketplace that is behind the newest release in the Plugins scope, and what the session's folder holds, as "Connect a folder again" describes. It changes nothing |
-| `update_plugins` | runs `bigpuffin sync` as the person, only when they ask to update their plugins. The plugin's `plugin-updates` hook already runs it in the background when a newer release is there, and says so; the agent runs no second one while it does |
-| `embed_files` | runs `bigpuffin embed` as the person, only after their yes, as the records skill's section 23 says: it makes file search's vectors on this computer for the parts waiting in the scopes where they may open files and add or change them |
+| `update_plugins` | runs `bigpuffin sync` as the person, only when they ask to update their plugins. The plugin's `plugin-updates` hook already runs it in the background when a newer release is there, or when this computer has no copy yet, and says so; the agent runs no second one while it does |
+| `embed_files` | runs `bigpuffin embed` as the person, only after they approve, as the records skill's section 23 says: it makes file search's vectors on this computer for the parts waiting in the scopes where they may open files and add or change them |
 
 The plugin's page tools draw and print pages in the agent folder from what OKB returns. The
 board, graph, `knowledge-base:print`, reference and writing skills cover them.
@@ -229,10 +275,10 @@ In a folder with no one signed in, the plugin serves only its page tools, `run_c
   lists every file in one table: the file, where it came from, the scope and the path. Where it came
   from is one of: given by the person, made by the agent, or downloaded from a scope, with that
   scope's name. It lists only files the person named or asked for, and uploads them all after the
-  person's one yes, in words in the chat. The agent uploads only files the person has given it or
+  person's one approval, in words in the chat. The agent uploads only files the person has given it or
   asked it to make, never one it found elsewhere on the computer. Uploads replace an existing file
   only when asked with `overwrite`. The agent then names the parts waiting to be read for the graph.
-  It reads them after the person's yes, as the records skill's section 18 describes. It calls `okb_get_unextracted` and `okb_save_extraction`. It reads in the person's own
+  It reads them after the person's approval, as the records skill's section 18 describes. It calls `okb_get_unextracted` and `okb_save_extraction`. It reads in the person's own
   Claude subscription. `list_files` on a bucket that does not exist returns an empty list. A long
   result is cut short, and says so; a file over the plugin's size limit is refused, with the limit
   named.
@@ -253,11 +299,11 @@ a page tool.
 - **Responsible:** the person who adds the folder.
 - **Person:** adds the folder when they start the session, and names the file they want.
 - **The agent:** names the folder in its first reply that uses it. It copies a file in only after the
-  person's yes, and uploads it from the agent folder as section 3 describes.
+  person's approval, and uploads it from the agent folder as section 3 describes.
 - **Evidence:** the `copy_to_agent_folder` result, with the new file's path and SHA-256.
 
 **AI guided:** the agent names the file it would copy and the new file's path, and waits for the
-person's yes.
+person's approval.
 
 ## Connect a folder again
 

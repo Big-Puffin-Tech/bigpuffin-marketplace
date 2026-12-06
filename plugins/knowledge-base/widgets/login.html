@@ -44,7 +44,7 @@
 <section class="lc" data-brand-logo>
   <h2>Logins</h2>
   <p class="lc-sub">Shared logins for outside portals. Type a password here, never in the chat. Passwords are locked in this window before Big Puffin keeps them.</p>
-  <div id="lc-main"><p class="lc-sub">Loading…</p></div>
+  <div id="lc-main"><p class="lc-sub bp-loading">Loading…</p></div>
 </section>
 <script>
 /*VAULT_CRYPTO*/
@@ -180,7 +180,7 @@ function passphraseFields(prefix, twice) {
     '<div class="lc-field wide"><label class="lc-tick"><input id="' + prefix + '-pp-reveal" type="checkbox"' + (ppShown ? " checked" : "") + "> Show</label></div>";
 }
 function vaultScreen() {
-  if (stage === "loading") return '<p class="lc-sub">Loading…</p>';
+  if (stage === "loading") return '<p class="lc-sub bp-loading">Loading…</p>';
   // The vault refused the person's first read: its sentence is shown above, and nothing else.
   if (stage === "refused") return "";
   if (stage === "no-recovery") return "<p>An administrator opens the Login card first, to set up the vault. Then come back here.</p>";
@@ -325,7 +325,7 @@ function loginRow(l) {
   if (o) {
     html += '<div class="lc-detail">';
     if (o.error) html += '<p class="lc-refused">' + esc(o.error) + "</p>";
-    else if (!o.ready) html += '<p class="lc-sub">Opening…</p>';
+    else if (!o.ready) html += '<p class="lc-sub bp-loading">Opening…</p>';
     else {
       html += '<div><div class="lc-label">Username</div><div class="lc-secret"><code>' + esc(l.username) + '</code><button type="button" class="lc-btn" data-copy-user="' + esc(id) + '">Copy</button></div></div>';
       html += secretRow(id, "Password", o.password, l.password_changed_at);
@@ -766,7 +766,7 @@ function earlierRow(l) {
   if (o) {
     html += '<div class="lc-detail">';
     if (o.error) html += '<p class="lc-refused">' + esc(o.error) + "</p>";
-    else if (!o.password) html += '<p class="lc-sub">Loading…</p>';
+    else if (!o.password) html += '<p class="lc-sub bp-loading">Loading…</p>';
     else {
       html += '<div><div class="lc-label">Username</div><div class="lc-secret"><code>' + esc(o.username) + '</code><button type="button" class="lc-btn" data-copy-user="' + esc(id) + '">Copy</button></div></div>';
       html += secretRow(id, "Password", o.password, o.password_changed_at);

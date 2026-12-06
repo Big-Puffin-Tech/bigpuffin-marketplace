@@ -65,7 +65,7 @@ import { loadModel } from "../mcp/lib/embedding.mjs";
 export const USAGE = `Usage: node bigpuffin.mjs setup [--folder <folder>] --email <email> [--url <project URL> --key <publishable key>] [--agent <plugin>:<agent>] [--new-password | --join]
        node bigpuffin.mjs setup --owner --folder <folder>
        node bigpuffin.mjs setup --owner [--folder <folder>] --folder-only
-       node bigpuffin.mjs sign-in [--new-password] [--second-factor] [--url <project URL> --key <publishable key>] [--folder <folder> --email <email>]
+       node bigpuffin.mjs sign-in [--new-password] [--second-factor] [--business <short name> | --url <project URL> --key <publishable key>] [--folder <folder> --email <email>]
        node bigpuffin.mjs sign-in --owner --url <project URL> --key <publishable key> --folder <setup folder>
        node bigpuffin.mjs sign-in --join --url <project URL> --key <publishable key> [--email <email>] [--folder <folder>]
        node bigpuffin.mjs sync [--project <ref> --email <email>] [--into <local folder>]
@@ -89,7 +89,8 @@ access token typed at a hidden prompt. --folder-only makes the folder alone. nod
 sign-in signs you in to your business's OKB and asks for your password. In a folder you signed in with
 before, it signs you in again as that folder's person. --folder signs you in as --email, and saves the
 folder's actor file: a session opened on that folder works as that email. The first sign-in asks for the project's address and publishable key, unless --url
-and --key give them. --owner is the business's owner's first sign-in, at the end of setup: it asks your name, your
+and --key give them, or --business gives your business's short name and the sign-in reads them from Big Puffin's connector. A --folder
+not there yet is made, in a folder that is, with the assistant as its agent. --owner is the business's owner's first sign-in, at the end of setup: it asks your name, your
 email and the password you choose, and makes your sign-in with the code setup left in the folder, then makes your work
 folder, with the assistant, signed in as you. --join is your first
 sign-in with the invitation code your administrator gave you: it asks the code and a password you choose. With an
@@ -154,7 +155,7 @@ export function settingsEmail(home = homedir(), configDir = process.env.CLAUDE_C
  * the email given, or the settings' email, with the person's own options.
  */
 export function signInArgs(argv, email, cwd = process.cwd()) {
-  const named = argv.includes("--email") || argv.includes("--project") || argv.includes("--folder");
+  const named = argv.includes("--email") || argv.includes("--project") || argv.includes("--folder") || argv.includes("--business");
   if (!named) {
     const actor = readActor(cwd);
     if (actor && !actor.ok) throw new Error(actor.problem);

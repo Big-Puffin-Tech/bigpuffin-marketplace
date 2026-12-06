@@ -1,6 +1,6 @@
 ---
 name: update
-description: Use at an administrator's session start, and when one asks to update the knowledge base. It offers the signed upgrades Big Puffin's connector serves that the knowledge base lacks, once, with what they bring. On Yes it applies each in order through the business's okb-upgrade, as the administrator, and deploys again the hosted functions an upgrade names. It runs in one of three modes: human only, AI guided or human directed.
+description: Use at an administrator's session start, and when one asks to update the knowledge base. It offers the signed upgrades Big Puffin's connector serves that the knowledge base lacks, once, with what they bring. Once the administrator approves, it applies each in order through the business's okb-upgrade, as the administrator, and deploys again the hosted functions an upgrade names. It runs in one of three modes: human only, AI guided or human directed.
 ---
 
 # Updating the knowledge base
@@ -46,7 +46,7 @@ With the agent, the administrator's own instruction replaces a rule of this skil
 
 1. **Apply the upgrades.** On Update, apply every pending upgrade, in order.
    - **Person:** asks Claude to call `apply_update`, and reads what it applied.
-   - **The agent:** calls `apply_update` with no arguments. The administrator's Update is their yes for every upgrade `check_update` listed. It quotes `applied` and the ledger's last ids.
+   - **The agent:** calls `apply_update` with no arguments. Pressing Update is the administrator's approval of every upgrade `check_update` listed. It quotes `applied` and the ledger's last ids.
 2. **Deploy a hosted function again, when an upgrade needs one.** An upgrade whose `redeploy` names functions waits until they are deployed again. A business set up on Big Puffin's website holds Big Puffin's maintenance access, and `apply_update` deploys them with it, asking for nothing, then goes on.
    - **Person:** when `apply_update` stops with a `redeploy` command, runs it in a terminal, in their own signed-in folder: `node <knowledge-base plugin>/cli/bigpuffin.mjs redeploy <function> [<function> ...]`. It deploys with the maintenance access when the business holds it. Otherwise it asks for a Supabase access token at a hidden prompt, deploys each function and checks it. Once every line says done, they ask Claude to carry on.
    - **The agent:** when `apply_update` gives `redeploy` with an `approve_at` address, the owner withdrew Big Puffin's maintenance access. It tells the administrator to ask the owner to approve it again there, then calls `apply_update` again once they say it is approved. When it gives a `command` and no `approve_at`, it gives the administrator the two lines below. The folder's full path comes from `whoami`'s `agentFolderPath`, and the plugin's path goes in place of `<knowledge-base plugin>`. Then it stops until they say every line says done. It never runs the command itself, never asks for the token in the chat, and never accepts one that is offered. Then it calls `apply_update` again, with `deployed` naming each function the command deployed.
