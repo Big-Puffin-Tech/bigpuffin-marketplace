@@ -1,7 +1,13 @@
-/* Big Puffin's look, from brand/bigpuffin.md: one custom property for each colour and typeface. A card from Big Puffin's
-   connector takes these where the business has no Brand record. Each colour follows the card's colour scheme, which the
-   card takes from Claude's theme: the first in light, the second in dark. A card keeps the chat's own type. */
+/* Big Puffin's look, from brand/bigpuffin.md: one custom property for each colour and typeface. Every card from Big
+   Puffin's connector takes these, and no business's Brand record changes them. Each colour follows the card's colour
+   scheme, which the card takes from Claude's theme, or from the computer's own setting when Claude gives none: the
+   first in light, the second in dark. The band keeps charcoal and
+   paper in both. Headings are Newsreader 400, a Latin subset inlined as a data: font, so no card loads a font from the
+   web; make-cards.mjs puts the font into its data: address, and where a host refuses it headings fall back to
+   Georgia. Body text keeps the chat's own sans, and labels and chips are the system's monospace in capitals. */
+@font-face { font-family: "Newsreader"; font-style: normal; font-weight: 400; font-display: swap; src: url(data:font/woff2;base64,__NEWSREADER__) format("woff2"); }
 :root {
+  color-scheme: light dark;
   --brand-ink: light-dark(#0D1420, #F1F3F5);
   --brand-paper: light-dark(#F1F3F5, #0D1420);
   --brand-surface: light-dark(#E6E9EE, #131C2B);
@@ -10,6 +16,12 @@
   --brand-accent: #F2A21E;
   --brand-on-accent: #0D1420;
   --brand-accent-text: light-dark(#9A5A00, #F2A21E);
-  --brand-heading-font: var(--font-sans, system-ui, sans-serif);
+  --brand-band: #0D1420;
+  --brand-band-ink: #F1F3F5;
+  --brand-band-muted: #8D98AB;
+  --brand-band-rule: #2E3C55;
+  --brand-danger: var(--color-text-danger, light-dark(#B3261E, #F97066));
+  --brand-heading-font: "Newsreader", Georgia, serif;
   --brand-body-font: var(--font-sans, system-ui, sans-serif);
+  --brand-mono-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }

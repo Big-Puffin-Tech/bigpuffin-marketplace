@@ -2,50 +2,71 @@
 .hc { container-type: inline-size; min-width: 0; display: grid; gap: 1rem; padding: 0.5rem 0; font-size: 14px; color: var(--brand-ink); }
 .hc * { box-sizing: border-box; }
 .hc-top { background: var(--brand-surface); border-left: 3px solid var(--brand-accent); padding: 16px 20px; }
-.hc-hello { margin: 0; font-weight: 700; font-size: clamp(24px, 8cqw, 44px); line-height: 1; overflow-wrap: anywhere; }
-.hc-day { margin: 8px 0 0; font-size: 16px; color: var(--brand-muted); }
+.hc-hello { margin: 0; font: 400 clamp(26px, 8cqw, 46px)/1.05 var(--brand-heading-font); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.hc-day { margin: 10px 0 0; font: 400 12px/1.3 var(--brand-mono-font); letter-spacing: .06em; text-transform: uppercase; color: var(--brand-muted); }
 .hc-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
 .hc-stat { background: var(--brand-surface); padding: 14px 16px; }
-.hc-stat b { display: block; font-size: 40px; line-height: 1; font-weight: 700; }
-.hc-stat span { display: block; margin-top: 8px; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--brand-muted); }
+.hc-stat b { display: block; font: 400 42px/1 var(--brand-heading-font); }
+.hc-stat span { display: block; margin-top: 8px; font: 400 11px/1.3 var(--brand-mono-font); letter-spacing: .06em; text-transform: uppercase; color: var(--brand-muted); }
+.hc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 8px; }
+.hc-tiles:empty, .hc-waiting:empty { display: none; }
+.hc-tile { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 4px 12px; align-items: start; background: var(--brand-surface); border-top: 3px solid var(--brand-accent); padding: 12px 14px; min-width: 0; }
+.hc-tile .bp-ic { grid-row: span 4; }
+.hc-tile > :not(.bp-ic) { grid-column: 2; min-width: 0; }
+.hc-tile b { font: 400 18px/1.2 var(--brand-heading-font); overflow-wrap: anywhere; }
+.hc-tile > span:not(.bp-new) { font-size: 13px; color: var(--brand-muted); overflow-wrap: anywhere; }
+.hc-tile .bp-btn { justify-self: start; margin-top: 4px; }
+.hc-tile .bp-new { justify-self: start; }
+.hc-waiting { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.hc-waiting li { display: flex; gap: 10px; align-items: baseline; overflow-wrap: anywhere; }
+.hc-waiting .bp-dot { transform: translateY(-1px); }
+.hc-update { background: var(--brand-surface); padding: 14px 16px; }
+.hc-update[hidden] { display: none; }
+.hc-update p { margin: 0 0 12px; }
+.hc-update .hc-update-said { margin: 10px 0 0; color: var(--brand-muted); }
+.hc-update .hc-update-said:empty { display: none; }
+.hc-asked { margin: 0; font-size: 13px; color: var(--brand-muted); overflow-wrap: anywhere; }
+.hc-asked:empty { display: none; }
 .hc-tabs { display: flex; flex-wrap: wrap; gap: 0 24px; border-bottom: 1px solid var(--brand-rule); margin-bottom: 12px; }
-.hc-tab { font: inherit; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--brand-muted); background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; padding: 0 0 10px; cursor: pointer; }
+.hc-tab { font: 400 12px/1.3 var(--brand-mono-font); letter-spacing: .06em; text-transform: uppercase; color: var(--brand-muted); background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; padding: 0 0 10px; cursor: pointer; }
 .hc-tab[aria-selected="true"] { color: var(--brand-ink); border-bottom-color: var(--brand-accent); }
 .hc-tab i { font-style: normal; background: var(--brand-surface); padding: 2px 7px; margin-left: 6px; }
 .hc-panel[hidden] { display: none; }
 .hc-rows { background: var(--brand-surface); padding: 4px 16px; max-height: 340px; overflow-y: auto; }
-.hc-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--brand-rule); }
+.hc-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--brand-rule); }
+.hc-row .bp-ic { width: 28px; height: 28px; }
 button.hc-row { width: 100%; font: inherit; color: inherit; text-align: left; background: none; border-width: 1px 0 0; border-style: solid; border-color: var(--brand-rule); cursor: pointer; }
 button.hc-row:first-child { border-top: 0; }
 .hc-row:first-child { border-top: 0; }
-.hc-row p { margin: 0; font-size: 15px; min-width: 0; overflow-wrap: anywhere; }
-.hc-row small { display: block; margin-top: 4px; font-size: 13px; color: var(--brand-muted); }
-.hc-tag { font-size: 12px; background: var(--brand-rule); padding: 4px 10px; white-space: nowrap; }
+.hc-row p { margin: 0; font: 400 17px/1.25 var(--brand-heading-font); min-width: 0; overflow-wrap: anywhere; }
+.hc-row small { display: block; margin-top: 4px; font: 13px/1.35 var(--brand-body-font); color: var(--brand-muted); }
+.hc-tag { font: 400 11px/1.3 var(--brand-mono-font); letter-spacing: .06em; text-transform: uppercase; background: var(--brand-rule); padding: 4px 8px; white-space: nowrap; }
 .hc-tag.hot { background: var(--brand-accent); color: var(--brand-on-accent); }
 .hc-none { margin: 0; padding: 12px 0; color: var(--brand-muted); }
 .hc-line { margin: 0; overflow-wrap: anywhere; }
 .hc-refused { color: var(--color-text-danger, #b42318); }
 .hc-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.hc-cta { font: inherit; font-size: 14px; color: var(--brand-ink); background: var(--brand-surface); border: 1px solid var(--brand-rule); border-radius: 0; padding: 8px 14px; cursor: pointer; }
+.hc-cta { font: 400 12px/1.3 var(--brand-mono-font); letter-spacing: .06em; text-transform: uppercase; color: var(--brand-ink); background: transparent; border: 1px solid var(--brand-ink); border-radius: 0; padding: 8px 14px; cursor: pointer; }
 .hc-cta.main { background: var(--brand-accent); color: var(--brand-on-accent); border-color: var(--brand-accent); }
 .hc-cta:disabled { opacity: 0.5; cursor: default; }
 .hc-said:not(:empty) { margin-top: 12px; }
 .hc-form { display: grid; gap: 10px; background: var(--brand-surface); padding: 14px 16px; }
-.hc-form label { display: grid; gap: 4px; font-size: 13px; color: var(--brand-muted); }
+.hc-form label { display: grid; gap: 4px; font: 400 11px/1.4 var(--brand-mono-font); letter-spacing: .06em; text-transform: uppercase; color: var(--brand-muted); }
+.hc-form label .hc-in { letter-spacing: 0; text-transform: none; font-family: var(--brand-body-font); }
 .hc-in { font: inherit; font-size: 14px; color: var(--brand-ink); background: transparent; border: 1px solid var(--brand-rule); border-radius: 0; padding: 8px 10px; width: 100%; }
 .hc-form .hc-cta { justify-self: start; }
 .hc-table { width: 100%; border-collapse: collapse; }
-.hc-table th { font-size: 12px; font-weight: 400; letter-spacing: 0.04em; text-transform: uppercase; color: var(--brand-muted); text-align: left; padding: 0 12px 8px 0; }
+.hc-table th { font: 400 11px/1.3 var(--brand-mono-font); letter-spacing: .06em; text-transform: uppercase; color: var(--brand-muted); text-align: left; padding: 0 12px 8px 0; }
 .hc-table td { padding: 10px 12px 10px 0; border-top: 1px solid var(--brand-rule); vertical-align: top; overflow-wrap: anywhere; }
 .hc-link { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; text-decoration: underline; cursor: pointer; }
-.hc-task-title { margin: 0; font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+.hc-task-title { margin: 0; font: 400 20px/1.2 var(--brand-heading-font); overflow-wrap: anywhere; }
 .hc-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; }
-.hc-facts dt { font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--brand-muted); }
+.hc-facts dt { font: 400 11px/1.6 var(--brand-mono-font); letter-spacing: .06em; text-transform: uppercase; color: var(--brand-muted); }
 .hc-facts dd { margin: 0; overflow-wrap: anywhere; }
 .hc-frame { width: 100%; border: 0; display: block; min-height: 120px; }
 @container (max-width: 480px) {
-  .hc-row { grid-template-columns: 1fr; }
-  .hc-row .hc-tag { justify-self: start; }
+  .hc-row { grid-template-columns: 28px minmax(0, 1fr); }
+  .hc-row .hc-tag { grid-column: 2; justify-self: start; }
 }
 </style>
 <section class="hc" id="hc">
@@ -53,7 +74,11 @@ button.hc-row:first-child { border-top: 0; }
     <p class="hc-hello" id="hc-title"></p>
     <p class="hc-day" id="hc-day"></p>
   </div>
+  <div class="hc-update" id="hc-update" role="status" hidden></div>
   <div class="hc-stats" id="hc-stats"></div>
+  <div class="hc-tiles" id="hc-tiles"></div>
+  <ul class="hc-waiting" id="hc-waiting"></ul>
+  <p class="hc-asked" id="hc-asked" aria-live="polite"></p>
   <div>
     <div class="hc-tabs" role="tablist" id="hc-tabs"></div>
     <div id="hc-panels"><p class="hc-line" id="hc-reading">Loading…</p></div>
@@ -63,10 +88,12 @@ button.hc-row:first-child { border-top: 0; }
 // The home card's code. It reads the person's counts, tabs and rows with home_state, and draws them. The Tasks tab's
 // Create task is taskForm and View my tasks is listTasks. Logins opens the Login card inside the home card, in a frame
 // of its own, with the pass show_home gave the home card. A task's row opens the task, and its buttons change its
-// state. Each tool call names the button pressed, for the usage row. The shell gives it callTool, tellAgent and
-// onNotice.
+// state. Each tool call names the button pressed, for the usage row. A tile for each system Big Puffin learned, the
+// latest first, opens what it learned by asking Claude, and the lines under them say what waits: jobs the person's
+// computer can help with, and the matches and terms that need a person. The New tile, first, counts the items that
+// arrived and the person hasn't been shown; its button asks Claude "Show what's new.". The shell gives it callTool,
+// tellAgent and onNotice, and the kit esc, icon, askClaude and callFirst.
 var home = null, begun = false, loginPass = "", login = null;
-function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 function textOf(r) { return (r && r.content || []).map(function (c) { return c.text || ""; }).join("\n"); }
 function line(text, refused) {
   var p = document.getElementById("hc-panels");
@@ -75,7 +102,7 @@ function line(text, refused) {
 }
 function rowsOf(t, i) {
   return t.rows.length ? t.rows.map(function (r) {
-    return '<button type="button" class="hc-row" data-tab="' + i + '" data-open="' + esc(r.record_id) + '"><p>' + esc(r.title) + "<small>" + esc(r.line) + "</small></p>" +
+    return '<button type="button" class="hc-row" data-tab="' + i + '" data-open="' + esc(r.record_id) + '">' + icon(r.hot ? "dot" : "calendar") + "<p>" + esc(r.title) + "<small>" + esc(r.line) + "</small></p>" +
       '<span class="hc-tag' + (r.hot ? " hot" : "") + '">' + esc(r.tag) + "</span></button>";
   }).join("") : '<p class="hc-none">' + esc(t.none) + "</p>";
 }
@@ -85,10 +112,59 @@ function drawCounts(h) {
   document.getElementById("hc-stats").innerHTML = h.counts.map(function (c) {
     return '<div class="hc-stat"><b>' + esc(c.n) + "</b><span>" + esc(c.name) + "</span></div>";
   }).join("");
+  drawSources(h);
+}
+// A system's or a source's name goes to Claude as the person's words only when it is a plain name: it is anyone's writing.
+var PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9 .&'_-]{0,39}$/;
+/** A count and its noun: 1 label, 2 labels. */
+function counted(n, noun) { n = Number(n) || 0; return n.toLocaleString("en-GB") + " " + noun + (n === 1 ? "" : "s"); }
+/** Whether a time is in the last 7 days, for the New tag. */
+function fresh(iso) { var t = Date.parse(iso); return !isNaN(t) && Date.now() - t < 7 * 24 * 3600 * 1000; }
+/** The tiles and the waiting lines, from home_state's tiles, sources and waiting. */
+function drawSources(h) {
+  document.getElementById("hc-tiles").innerHTML = newTile(h.news) + (h.tiles || []).map(function (t) {
+    return '<div class="hc-tile">' + icon(t.icon) + (fresh(t.at) ? '<span class="bp-new">New</span>' : "") +
+      "<b>Big Puffin learned your " + esc(String(t.system || t.source).toLowerCase()) + "</b><span>" +
+      esc(counted(t.labels, "label") + " from " + counted(t.rows, "row") + (t.object ? " of " + t.object : "") + (t.at ? " · read " + ukDay(t.at) : "")) + "</span>" +
+      (PLAIN_NAME.test(t.system) ? '<button type="button" class="bp-btn" data-learned="' + esc(t.system) + '">See what it learned</button>' : "") + "</div>";
+  }).join("");
+  var w = h.waiting || {}, lines = [];
+  if (Number(w.jobs) > 0) lines.push(counted(w.jobs, "job") + " wait" + (Number(w.jobs) === 1 ? "s" : "") + " for your computer.");
+  if (Number(w.others) > 0) lines.push(counted(w.others, "job") + " wait" + (Number(w.others) === 1 ? "s" : "") + " for someone else.");
+  lines = lines.concat(h.sources || []);
+  document.getElementById("hc-waiting").innerHTML = lines.map(function (l) { return '<li><i class="bp-dot"></i><span>' + esc(l) + "</span></li>"; }).join("");
+}
+// The New tile: how many items wait, how many look like phishing, are to act on, are promises and are to know, with the
+// noise counted. Its button asks Claude.
+function newTile(n) {
+  if (!n || !n.total) return "";
+  var parts = [n.suspect ? n.suspect + (n.suspect === 1 ? " looks" : " look") + " like phishing" : "", n.action ? n.action + " to act on" : "",
+    n.promise ? counted(n.promise, "promise") : "", n.know ? n.know + " to know" : "", n.noise ? n.noise + " noise" : ""].filter(Boolean);
+  var said = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0];
+  return '<div class="hc-tile" id="hc-new">' + icon("message") + "<b>" + esc((n.more ? n.total + " or more" : n.total) + " new item" + (n.total === 1 && !n.more ? "" : "s")) +
+    "</b><span>" + esc(said) + '</span><button type="button" class="bp-btn" data-news="1">Show what\u2019s new</button></div>';
+}
+// An administrator whose knowledge base lacks signed upgrades sees how many wait. Its button sends the card's ask to
+// Claude as the person's own message, which applies them. Where Claude takes no message from a card, it says what to type.
+function drawUpdate(h) {
+  var u = document.getElementById("hc-update");
+  if (!h.update) { u.hidden = true; u.innerHTML = ""; return; }
+  if (!u.hidden && u.querySelector("button[disabled]")) return;
+  u.innerHTML = "<p>" + esc(h.update.line) + '</p><button type="button" class="hc-cta main" data-update="1">' + esc(h.update.button) + '</button><p class="hc-update-said"></p>';
+  u.hidden = false;
+}
+function startUpdate(el) {
+  el.disabled = true;
+  var said = document.querySelector(".hc-update-said"), ask = home.update.ask;
+  askClaude(ask).then(function (ok) {
+    said.textContent = (ok ? "Asked Claude: " : "Type this to Claude: ") + ask;
+    if (!ok) el.disabled = false;
+  });
 }
 function drawHome(h) {
   home = h;
   drawCounts(h);
+  drawUpdate(h);
   document.getElementById("hc-tabs").innerHTML = h.tabs.map(function (t, i) {
     return '<button type="button" class="hc-tab" role="tab" data-tab="' + i + '">' + esc(t.name) + "<i>" + esc(t.count) + "</i></button>";
   }).join("");
@@ -108,6 +184,7 @@ function refresh() {
     var h = r.structuredContent;
     home = h;
     drawCounts(h);
+    drawUpdate(h);
     h.tabs.forEach(function (t, i) {
       var tab = document.querySelectorAll(".hc-tab")[i], rows = document.querySelector('.hc-panel[data-panel="' + i + '"] .hc-rows');
       if (tab) tab.querySelector("i").textContent = String(t.count);
@@ -270,21 +347,32 @@ function move(tab, t, m, note) {
 document.getElementById("hc").addEventListener("click", function (e) {
   var el = e.target.closest && e.target.closest("button");
   if (!el || !home) return;
+  if (el.dataset.update) return startUpdate(el);
+  if (el.dataset.news) {
+    var said = document.getElementById("hc-asked");
+    return askClaude("Show what's new.").then(function (ok) { said.textContent = (ok ? "Asked Claude: " : "Type this to Claude: ") + "Show what's new."; });
+  }
+  if (el.dataset.learned) {
+    if (!PLAIN_NAME.test(el.dataset.learned)) return;
+    var ask = "Show what Big Puffin learned from my " + el.dataset.learned + ".", said = document.getElementById("hc-asked");
+    return askClaude(ask).then(function (ok) { said.textContent = (ok ? "Asked Claude: " : "Type this to Claude: ") + ask; });
+  }
   if (el.classList.contains("hc-tab")) return showTab(Number(el.dataset.tab));
   if (el.dataset.open) return openTask(Number(el.dataset.tab), el.dataset.open);
   if (el.dataset.button) return press(Number(el.dataset.tab), el.dataset.button);
 });
 function load() {
-  callTool("home_state", {}).then(function (r) {
+  callFirst("home_state", {}).then(function (r) {
     if (r.isError) return line(textOf(r), true);
     drawHome(r.structuredContent);
   }).catch(function (e) { line("Big Puffin's connector could not load the card: " + e.message, true); });
 }
 function begin() { if (begun) return; begun = true; load(); }
-onNotice["ui/notifications/tool-input"] = function () { begin(); };
+// The card draws the first read show_home gave with its result, and reads home_state itself only when it gave none.
 onNotice["ui/notifications/tool-result"] = function (p) {
   if (p.isError) return line(textOf(p), true);
   if (p._meta && typeof p._meta.login_pass === "string") loginPass = p._meta.login_pass;
+  if (!begun) takeFirst(p);
   begin();
 };
 </script>

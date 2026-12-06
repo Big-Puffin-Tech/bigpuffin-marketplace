@@ -2,10 +2,12 @@
 .wk { display: grid; gap: 1rem; padding: 0.5rem 0; font-size: 14px; }
 .wk-head { background: var(--surface-1); color: inherit; border-radius: 12px; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
 .wk-head .wk-meta { flex: 1 1 200px; font-size: 13px; }
-.wk h2 { font-size: 16px; margin: 0 0 4px; overflow-wrap: anywhere; }
+.wk h2 { font-size: 20px; margin: 0 0 4px; overflow-wrap: anywhere; }
+.wk-name strong { font-family: var(--brand-heading-font, Georgia, serif); font-weight: 400; font-size: 18px; }
 .wk h3 { font-size: 13px; font-weight: 500; margin: 12px 0 6px; color: var(--text-secondary); }
 .wk .wk-lead { margin: 0 0 8px; font-size: 13px; color: var(--text-secondary); }
-.wk-row { border: 0.5px solid var(--border); border-radius: var(--radius); padding: 10px 12px; display: grid; gap: 6px; margin-bottom: 8px; min-width: 0; }
+.wk-row { display: grid; gap: 6px; min-width: 0; }
+.wk-row.bp-part { gap: 6px 12px; }
 .wk-row p { margin: 0; overflow-wrap: anywhere; }
 .wk-name { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .wk-thumb { width: 48px; height: 48px; flex: none; object-fit: contain; border-radius: var(--radius); background: #ffffff; border: 0.5px solid var(--border); }
@@ -17,6 +19,7 @@
 .wk-old { color: var(--text-secondary); }
 .wk details summary { cursor: pointer; }
 .wk details .wk-value { margin-top: 4px; padding: 6px 8px; border-radius: var(--radius); background: var(--surface-1); }
+.wk-question { margin: 12px 0 0; }
 </style>
 <div class="wk">
   <h2 class="sr-only">From the business's knowledge base.</h2>
@@ -26,13 +29,77 @@
   <div id="wk-body"></div>
 </div>
 <script>
-// The widget kit's shared code. The card's maker puts the kind's code after it, in this one script: the kind gives
-// draw(data) alone. The kit has no button, writes nothing into the person's message box, and makes no call of its own.
+// The widget kit's shared code. Every card's page starts with the part before "The approval card's frame": esc,
+// the icons, a value that breaks at @, . and /, chips, parts, and asking Claude. The approval card's page also takes the
+// frame after it, and its maker puts the kind's code after that, in this one script: the kind gives draw(data) alone.
+// The kit has no button of its own and makes no call of its own. callFirst gives a card its first read from the tool's
+// result, when the tool gave one. The shell gives request, ready, callTool, tellAgent and
+// onNotice.
 
 /** A value as text that can be shown in HTML. */
 function esc(v) {
   return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
 }
+/** A value escaped, that may break after an @, a full stop or a slash before it breaks inside a word. */
+function breakable(v) { return esc(v).replace(/([@./])/g, "$1<wbr>"); }
+
+// The icons a card may show, by name: each the inside of a 48 by 48 drawing, straight lines with one facet filled with
+// the accent, as Big Puffin's mark is drawn. icon(name) draws one; a name it does not have draws the dot.
+var ICONS = {
+  "calendar": '<path class="g" d="M7 10H41V18H7Z"/><path d="M7 10H41V42H7Z"/><path d="M7 18H41M15 5V13M33 5V13"/><path d="M13 26H17M22 26H26M31 26H35M13 34H17M22 34H26"/>',
+  "people": '<path class="g" d="M24 6L30 12L24 18L18 12Z"/><path d="M24 5L31 12L24 19L17 12Z"/><path d="M11 27L17 33L11 39L5 33Z"/><path d="M37 27L43 33L37 39L31 33Z"/><path d="M21 19L14 28M27 19L34 28M18 33H30"/>',
+  "place": '<path class="g" d="M24 13L30 19L24 25L18 19Z"/><path d="M24 44L11 22L17 7H31L37 22Z"/>',
+  "note": '<path class="g" d="M12 8H36V15H12Z"/><path d="M10 6H38V42H10Z"/><path d="M16 22H32M16 29H32M16 36H26"/>',
+  "money": '<path class="g" d="M24 17L31 24L24 31L17 24Z"/><path d="M5 13H43V35H5Z"/><path d="M11 19V29M37 19V29"/>',
+  "item": '<path class="g" d="M9 15.5L24 9L39 15.5L24 22Z"/><path d="M7 15L24 7.5L41 15V34L24 41.5L7 34Z"/><path d="M7 15L24 22.5L41 15M24 22.5V41.5"/>',
+  "shop": '<path class="g" d="M11 18H37L35 40H13Z"/><path d="M8 16H40L37 42H11Z"/><path d="M17 20V12L20 7H28L31 12V20"/>',
+  "bank": '<path class="g" d="M9 17L24 7.5L39 17Z"/><path d="M5 18L24 5L43 18Z"/><path d="M12 21V37M20 21V37M28 21V37M36 21V37"/><path d="M7 38H41M5 43H43"/>',
+  "message": '<path class="g" d="M8 12H40V30H8Z"/><path d="M6 10H42V32H20L11 40V32H6Z"/><path d="M13 18H35M13 25H28"/>',
+  "folder": '<path class="g" d="M8 16H40V40H8Z"/><path d="M6 12H42V42H6Z"/><path d="M6 12L12 6H22L26 12"/>',
+  "lock": '<path class="g" d="M12 23H36V40H12Z"/><path d="M10 21H38V42H10Z"/><path d="M16 21V13L20 7H28L32 13V21"/>',
+  "dot": '<path class="g" d="M24 14L34 24L24 34L14 24Z"/><path d="M24 12L36 24L24 36L12 24Z"/>'
+};
+/** An icon by its name, from ICONS, as an <svg>; the dot for a name it does not have. */
+function icon(name) {
+  var inside = Object.prototype.hasOwnProperty.call(ICONS, name) ? ICONS[name] : ICONS.dot;
+  return '<svg class="bp-ic" viewBox="0 0 48 48" aria-hidden="true">' + inside + "</svg>";
+}
+/** A chip: a value, escaped and breakable, under its label. cls adds key or todo. */
+function chip(label, value, cls) {
+  return '<span class="bp-chip' + (cls ? " " + cls : "") + '">' + (label ? "<small>" + esc(label) + "</small>" : "") + "<span>" + breakable(value) + "</span></span>";
+}
+/** A part: its icon, its name, the code beside it, a line on why it is there, and what follows, which is HTML the
+ * caller made, its values already escaped. */
+function part(iconName, name, code, why, rest, cls) {
+  return '<div class="bp-part' + (cls ? " " + cls : "") + '">' + icon(iconName) + '<div class="bp-part-name"><b>' + esc(name) + "</b>" +
+    (code ? '<span class="bp-code">' + breakable(code) + "</span>" : "") + "</div>" + (why ? '<span class="bp-why">' + esc(why) + "</span>" : "") + (rest || "") + "</div>";
+}
+/** A tool result's text. */
+function textOf(r) { return ((r && r.content) || []).map(function (c) { return c.text || ""; }).join(" "); }
+/** Sends text to Claude as the person's own message, so Claude acts on it, and answers whether the host took it. Where
+ * the host takes no message, the card says what to type. Only text the card writes, or the person typed, goes. */
+function askClaude(text) {
+  return ready.then(function () { return request("ui/message", { role: "user", content: [{ type: "text", text: text }] }); })
+    .then(function (r) { if (r && r.isError) throw new Error("Claude took no message from the card."); return true; }, function () { return false; });
+}
+/** The card's first read, which the tool that showed the card gave in its result's _meta as card_data, so the card
+ * draws with no call of its own. Claude keeps _meta from the model. */
+var firstData = null;
+/** Keeps the first read a tool result gives, from its _meta. */
+function takeFirst(p) { firstData = (p && p._meta && p._meta.card_data) || null; }
+/** callTool, but the first time it gives the first read the card was shown with, when it has one. */
+function callFirst(name, args, button) {
+  var d = firstData;
+  firstData = null;
+  return d ? Promise.resolve({ content: [], structuredContent: d }) : callTool(name, args, button);
+}
+/** Every date a card shows is in UK time, wherever the card is open. */
+function ukDay(iso) { return iso && !isNaN(Date.parse(iso)) ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/London" }) : ""; }
+function ukTime(iso) {
+  return iso && !isNaN(Date.parse(iso)) ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" }) : "";
+}
+
+// ---- The approval card's frame ----
 
 /** A row's name beside its SKU's thumbnail: the picture draw_widget put inside the data, or the name alone. */
 function named(image, html) {

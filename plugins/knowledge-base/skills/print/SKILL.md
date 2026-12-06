@@ -95,7 +95,7 @@ The glossary lists the business's terms, its classes and its relationships, each
 
 ## 2. Print an SOP for one routine
 
-An SOP is printed from the routine's version in force, as the records skill's "The routine in force" sets it out. Its first page names that version and the approval that put it in force. It holds the routine's purpose and its trigger. For each of its states it gives who does it, what they do, the tool, the checks and its run attributes. Then come the handovers, the exceptions, the drawn state machine, and the glossary terms it uses.
+An SOP is printed from the routine's version in force, as the records skill's "The routine in force" sets it out. Its first page names that version, who saved it and when. It holds the routine's purpose and its trigger. For each of its states it gives who does it, what they do, the tool, the checks and its run attributes. Then come the handovers, the exceptions, the drawn state machine, and the glossary terms it uses.
 
 - **Responsible:** the agent, for the person who asked. The person must be able to read the routine's model and its decisions, and the `reference` scope.
 
@@ -114,23 +114,23 @@ An SOP is printed from the routine's version in force, as the records skill's "T
 5. **Write the SOP page.**
    - **Person:** runs `bigpuffin draw_sop record_file=<routine>-model.json in_force_file=<routine>-in-force.json glossary_file=glossary.json picture_file=<routine>-machine.png page_file=<routine>-sop.html`.
    - **The agent:** calls `draw_sop` with `record_file`, `in_force_file`, `glossary_file`, `picture_file` and a new `page_file`, as full paths.
-6. **Check the outline and its findings.** The outline names the version in force and its approval. It lists the purpose, the trigger, and each state with who does it, the tool and the checks. It also lists the handovers, the exceptions, the state machine's picture and the terms the SOP uses. Its findings are:
+6. **Check the outline and its findings.** The outline names the version in force, who saved it and when. It lists the purpose, the trigger, and each state with who does it, the tool and the checks. It also lists the handovers, the exceptions, the state machine's picture and the terms the SOP uses. Its findings are:
    - a start or step state with no one named as doing it;
    - a state the model says nothing of, with no description of what is done;
    - a routine with no start state, so the SOP names no trigger.
    - **Person:** reads `<routine>-sop.outline.md`, with its findings at the end, and the picture `<routine>-sop.png`.
-   - **The agent:** checks the page as the board skill's "Check the page before giving it" says. It gives the person each finding. A finding in the model is put right in a new version of the model. It prints as the SOP once the routine's owner approves it.
+   - **The agent:** checks the page as the board skill's "Check the page before giving it" says. It gives the person each finding. A finding in the model is put right in a new version of the model. It prints as the SOP once it is saved, as the version in force.
 7. **Print the page.**
    - **Person:** runs `bigpuffin print_pdf page_file=<full path>/<routine>-sop.html pdf_file=<full path>/<routine>-sop.pdf`.
    - **The agent:** calls `print_pdf` with `page_file` and `pdf_file`, as full paths.
 8. **Check the PDF and give it,** as section 4 says. The result's `pictures` holds the state machine's picture.
-- **Evidence:** the approval's `record_id` and `version_id`, and the version in force's `version_id`. Then the model and glossary files, the state machine page and its picture, and the SOP's outline and findings. Then the PDF's path, page count, paper and pictures.
+- **Evidence:** the version in force's `version_id`, who saved it and when. Then the model and glossary files, the state machine page and its picture, and the SOP's outline and findings. Then the PDF's path, page count, paper and pictures.
 
-**AI guided:** before drawing, the agent gives the person the routine, its version in force and its approval, and waits for their approval. It gives the outline and findings before printing, and waits again.
+**AI guided:** before drawing, the agent gives the person the routine, its version in force and who saved it, and waits for their approval. It gives the outline and findings before printing, and waits again.
 
 Refusals from `draw_sop`:
 
-- "no version of the routine is in force": no approval of the routine supports a version. The routine's owner approves one with the approve skill.
+- "no such routine is in the model's latest saved version": the routine is not there. Read the model again with `okb_routines`.
 - "the in-force file names … routines": call `okb_routine_in_force` again with `p_routine` for the one to print.
 - "the model file holds version …, not …, the version in force": read the version in force with `okb_get_record` and its `change_no` as `p_cutoff`.
 - "the model version holds no routine …": the in-force file is for another model. Read both for the same model.

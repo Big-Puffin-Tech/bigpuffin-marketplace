@@ -20,8 +20,8 @@
 // `claude plugin marketplace update bigpuffin`, and `claude plugin update` for each plugin installed
 // from it, and prints each one's old and new version, and each plugin of the release not installed.
 // It then prints, once, each old upload folder holding files, with the folder to move them into. A folder whose agent
-// setting names the database admin, which the business analyst replaced, is moved to the business analyst, whose
-// plugin is installed when it is not. Once the marketplace lists the plugins under their new names, knowledge-base and
+// setting names the business analyst, or the database admin before it, is moved to the assistant, whose plugin is
+// installed when it is not, and the business-analyst plugin is uninstalled once no folder names it. Once the marketplace lists the plugins under their new names, knowledge-base and
 // assistant, it moves each install of okb and bigpuffin to them, with their settings, data folder and folders' agent.
 // It exits 0 when every step worked, or when the Plugins scope shows the person no release yet, and 1
 // when a step failed. Once the copy is known, it writes the run's result beside it, <copy>.sync.json: when the run
@@ -38,7 +38,7 @@ import { pathToFileURL } from "node:url";
 import { check, downloadRelease, isPluginScope, listReleases, MARKETPLACE_NAME, OWN_PLUGIN_NAMES, pluginScope, RELEASE_NAME, unfinished, workflowPlugin } from "./releases.mjs";
 import { callRpc } from "../mcp/lib/session.mjs";
 import { openAccess } from "./okb-session.mjs";
-import { ACTOR_FILE } from "../mcp/lib/actor-file.mjs";
+import { ACTOR_FILE, FOLDER_MARK, readActorFile, writeFolderMark } from "../mcp/lib/actor-file.mjs";
 import { madeBySetup } from "../mcp/lib/session-folder.mjs";
 import { shellQuote } from "../mcp/lib/shell-quote.mjs";
 
@@ -510,37 +510,77 @@ export function uploadFolderNotices(configDir, home = homedir()) {
   return lines;
 }
 
-// The agent the business analyst replaced, as an administrator's folder may still name it, and its replacement. The old
-// agent is kept as the SHA-256 digest of its "<plugin>:<agent>" name, so this file names no other product, and only that
-// one agent matches: a folder set to another plugin's agent of the same name stays as it is. OKB_STAND_IN_OLD_ADMIN_AGENT
-// names one more old agent, for the tests.
+// The agents the assistant replaced for an owner or administrator, as a folder may still name them: the business
+// analyst, and the agent it replaced in turn. That older agent is kept as the SHA-256 digest of its "<plugin>:<agent>"
+// name, so this file names no other product, and only that one agent matches: a folder set to another plugin's agent of
+// the same name stays as it is. OKB_STAND_IN_OLD_ADMIN_AGENT names one more old agent, for the tests.
 const OLD_ADMIN_AGENT_DIGEST = "fa2358dde33c0bd41b7d7b014e55cf57e2dc5a07068c3e7cfae0243dae0ac11b";
+export const ANALYST_AGENT = "business-analyst:business-analyst";
+export const ANALYST_PLUGIN = "business-analyst";
 export const isOldAdminAgent = (agent, env = process.env) => typeof agent === "string"
-  && (createHash("sha256").update(agent).digest("hex") === OLD_ADMIN_AGENT_DIGEST || (!!env.OKB_STAND_IN_OLD_ADMIN_AGENT && agent === env.OKB_STAND_IN_OLD_ADMIN_AGENT));
-export const ADMIN_AGENT = "business-analyst:business-analyst";
+  && (agent === ANALYST_AGENT || createHash("sha256").update(agent).digest("hex") === OLD_ADMIN_AGENT_DIGEST
+    || (!!env.OKB_STAND_IN_OLD_ADMIN_AGENT && agent === env.OKB_STAND_IN_OLD_ADMIN_AGENT));
 
 /**
- * Moves each folder in the home folder, or in a folder in it, whose .claude/settings.json names the database admin, to
- * the business analyst, keeping every other setting, and installs the business-analyst plugin when it is not installed.
- * Returns one line for each folder moved, and one for an install that failed.
+ * Writes the folder mark into the home folder, and each folder in it or in a folder in it, whose actor file names `ref`
+ * and that has no mark naming it yet. sync calls it once a signed Big Puffin release has come from `ref`'s Plugins
+ * scope, which shows `ref` is a Big Puffin project. A folder signed in before the mark existed gets it so. Returns the
+ * folders marked.
  */
-export function moveAdminFolders(home = homedir(), run = claude) {
+export function markFolders(ref, home = homedir()) {
+  const marked = [];
+  for (const folder of [home, ...homeFolders(home)]) {
+    if (readActorFile(folder)?.value?.project_ref !== ref) continue;
+    try { if (JSON.parse(readFileSync(join(folder, FOLDER_MARK), "utf8"))?.project_ref === ref) continue; } catch {}
+    try { if (writeFolderMark(folder, ref)) marked.push(folder); } catch { /* the folder keeps no mark, and no button */ }
+  }
+  return marked;
+}
+
+/**
+ * Moves each folder in the home folder, or in a folder in it, whose .claude/settings.json names the business analyst, or
+ * the agent it replaced, to the assistant, keeping every other setting. Installs the assistant plugin when it is not
+ * installed. Once no folder names the business analyst and the assistant is installed, uninstalls the business-analyst
+ * plugin from each scope it is installed in, since the marketplace no longer lists it. A computer with neither is left as it
+ * is, so a second run changes nothing. With `look` false, as a sync with no release runs it, it asks Claude Code nothing
+ * unless a folder moved. Returns one line for each folder moved, each uninstall, and each step that failed.
+ */
+export function moveAnalystFolders(home = homedir(), run = claude, look = true) {
   const lines = [];
+  let left = 0;
   for (const folder of [home, ...homeFolders(home)]) {
     const file = join(folder, ".claude", "settings.json");
     let settings;
     try { settings = JSON.parse(readFileSync(file, "utf8")); } catch { continue; }
     if (!settings || typeof settings !== "object" || Array.isArray(settings) || !isOldAdminAgent(settings.agent)) continue;
-    writeFileSync(file, `${JSON.stringify({ ...settings, agent: ADMIN_AGENT }, null, 2)}\n`);
-    lines.push(`${folder} now works with your business analyst, ${ADMIN_AGENT}, which does all the database admin did.`);
+    try {
+      writeFileSync(file, `${JSON.stringify({ ...settings, agent: STAFF_AGENT }, null, 2)}\n`);
+      lines.push(`${folder} now works with your assistant, ${STAFF_AGENT}, which does all the business analyst did.`);
+    } catch (err) { left += 1; lines.push(`${file} could not be changed to the assistant: ${err?.message ?? err}. The business analyst stays installed.`); }
   }
-  if (!lines.length) return lines;
-  let installed = [];
-  try { installed = JSON.parse(run(["plugin", "list", "--json"]).stdout); } catch { installed = []; }
-  const id = `${ADMIN_AGENT.split(":")[0]}@${MARKETPLACE_NAME}`;
-  if (!(Array.isArray(installed) ? installed : []).some(p => p?.id === id)) {
-    const ran = run(["plugin", "install", id]);
-    if (ran.error || ran.status !== 0) lines.push(`${id} could not be installed. Claude Code said: ${lastLine(ran)}. Install it with: claude plugin install ${id}`);
+  if (!look && !lines.length) return lines;
+  let installed;
+  try { installed = JSON.parse(run(["plugin", "list", "--json"]).stdout); } catch { return lines; }
+  installed = Array.isArray(installed) ? installed : [];
+  const analyst = `${ANALYST_PLUGIN}@${MARKETPLACE_NAME}`, assistant = `${STAFF_AGENT.split(":")[0]}@${MARKETPLACE_NAME}`;
+  const analysts = installed.filter(p => p?.id === analyst);
+  if (!lines.length && !analysts.length) return lines;
+  if (!installed.some(p => p?.id === assistant)) {
+    const ran = run(["plugin", "install", assistant]);
+    if (ran.error || ran.status !== 0) {
+      lines.push(`${assistant} could not be installed. Claude Code said: ${lastLine(ran)}. Install it with: claude plugin install ${assistant}`);
+      return lines;
+    }
+  }
+  if (left) return lines;
+  for (const at of analysts) {
+    // Claude Code finds a project or local install in the folder the command runs in, so one whose folder is gone stays.
+    const project = at.scope === "project" || at.scope === "local";
+    if (project && (typeof at.projectPath !== "string" || !existsSync(at.projectPath))) continue;
+    const cwd = project ? at.projectPath : undefined;
+    const ran = run(["plugin", "uninstall", analyst, ...(at.scope ? ["--scope", at.scope] : [])], cwd);
+    if (ran.error || ran.status !== 0) lines.push(`${ANALYST_PLUGIN} could not be uninstalled. Claude Code said: ${lastLine(ran)}. Uninstall it with: claude plugin uninstall ${analyst}`);
+    else lines.push(`${ANALYST_PLUGIN} is uninstalled, and your assistant does all it did.`);
   }
   return lines;
 }
@@ -783,13 +823,15 @@ async function syncSteps(argv, { cwd = process.cwd(), home = homedir(), say, run
   }
   if (!to && !from) {
     say(`OKB's Plugins scope shows ${session.email} no release yet, so your plugins stay as installed from Big Puffin's public marketplace. If Big Puffin has published your business's plugins, ask your administrator for read in the Plugins scope.`);
-    // With no release, a folder still set to the database admin moves to the business analyst all the same.
-    for (const line of moveAdminFolders(home, run)) say(line);
+    // With no release, a folder still set to the business analyst moves to the assistant all the same.
+    for (const line of moveAnalystFolders(home, run, false)) say(line);
     const moved = moveRenamedPlugins({ home, configDir, listed: marketplacePlugins(cloneFolder(configDir)), run });
     for (const line of moved.lines) say(line);
     return moved.failed ? 1 : 0;
   }
   say(to ? `Your copy in ${local} is now release ${to}${from ? `, from ${from}` : ""}.` : `Your copy in ${local} is up to date, at release ${from}.`);
+  // The project holds Big Puffin's signed releases, so each folder signed in to it is Big Puffin's.
+  markFolders(session.ref, home);
   // Each workflow plugin whose own scope the person's grants reach.
   let workflows = { added: [], removed: [], failed: [], passed: [] };
   try { workflows = await syncWorkflows(session.access, local); }
@@ -817,7 +859,8 @@ async function syncSteps(argv, { cwd = process.cwd(), home = homedir(), say, run
   // A plugin under its old name is no longer in a marketplace that lists the new names, and has no update. The update
   // runs first, so a plugin that needed okb, such as business-analyst, needs knowledge-base before okb goes.
   const renamed = listsNewNames(listedPlugins(local)) ? Object.keys(RENAMED_PLUGINS) : [];
-  const plugins = updatePlugins(local, run, undefined, new Set([...workflows.removed.map(([name]) => name), ...renamed]));
+  // The business-analyst plugin is no longer in the marketplace, so it has no update: moveAnalystFolders uninstalls it.
+  const plugins = updatePlugins(local, run, undefined, new Set([...workflows.removed.map(([name]) => name), ...renamed, ANALYST_PLUGIN]));
   if (plugins.missing) { say("The claude command was not found. Open a new terminal, and run bigpuffin sync again."); return 1; }
   const moved = moveRenamedPlugins({ home, configDir, listed: listedPlugins(local), run });
   // A new name the move installs, or tried to, is not named as missing from the release's installs.
@@ -826,7 +869,7 @@ async function syncSteps(argv, { cwd = process.cwd(), home = homedir(), say, run
   for (const line of moved.lines) say(line);
   if (plugins.lines.length || moved.lines.length) say("Start a new Code session to use the new versions.");
   for (const line of uploadFolderNotices(configDir, home)) say(line);
-  for (const line of moveAdminFolders(home, run)) say(line);
+  for (const line of moveAnalystFolders(home, run)) say(line);
   const mismatch = await nodeLine(local);
   if (mismatch) say(mismatch);
   if (synced.steppedOut) say(backInto(local));

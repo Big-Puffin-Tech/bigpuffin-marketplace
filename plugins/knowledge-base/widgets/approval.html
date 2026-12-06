@@ -80,6 +80,9 @@ function shown(field, v, given) {
 /** Whether a change leaves its field as it was: both empty, or the same value. */
 function same(c) { return (isEmpty(c.old) && isEmpty(c["new"])) || JSON.stringify(c.old) === JSON.stringify(c["new"]); }
 
+/** Each kind of record's icon on its part. */
+var KIND_ICONS = { activity: "calendar", evidence: "note", decision: "message", model: "folder" };
+
 /** Whether a save makes a new record: the connector's card knows it from its request, any other card from new true. */
 function isNew(s) { return s.p_request ? s.p_request.expected_previous_version_id === null : s["new"] === true; }
 
@@ -107,8 +110,9 @@ function saveHtml(s) {
   }).join("");
   var deliverables = Array.isArray(s.deliverables) ?
     '<p class="wk-sub">Deliverables: ' + (s.deliverables.length ? s.deliverables.map(esc).join("<br>") : "none") + "</p>" : "";
-  var where = [s.scope, s.record_kind].filter(Boolean).map(esc).join(" · ") + (s.record_id ? " · record " + esc(s.record_id) : "");
-  return '<div class="wk-row">' + named(s.image, "<strong>" + esc(s.title) + "</strong>") + (where ? '<p class="wk-sub">' + where + "</p>" : "") +
+  var where = [s.scope, s.record_kind].filter(Boolean).map(esc).join(" · ") + (s.record_id ? " · record " + breakable(s.record_id) : "");
+  return '<div class="wk-row bp-part">' + icon(KIND_ICONS[s.record_kind] || "dot") + named(s.image, "<strong>" + esc(s.title) + "</strong>") +
+    (where || fresh ? '<div class="bp-chips">' + (fresh ? '<span class="bp-new">New</span>' : "") + (where ? '<span class="bp-code">' + where + "</span>" : "") + "</div>" : "") +
     (s.reason ? '<p class="wk-sub">Reason: ' + esc(s.reason) + "</p>" : "") +
     (changes ? '<table class="wk-table"><thead>' + head + "</thead><tbody>" + changes + "</tbody></table>" : "") +
     (lines ? '<table class="wk-table"><thead><tr><th>SKU</th><th>Product</th><th>Quantity</th></tr></thead><tbody>' + lines + "</tbody></table>" : "") +
@@ -120,8 +124,8 @@ function saveHtml(s) {
 function callHtml(s) {
   var v = s.view;
   var said = (s.shows || []).map(function (x) { return '<p class="wk-sub">' + esc(x) + "</p>"; }).join("");
-  if (!v) return '<div class="wk-row">' + said + "</div>";
-  return '<div class="wk-row"><p><strong>' + esc(v.title) + "</strong></p>" + said +
+  if (!v) return '<div class="wk-row bp-part">' + icon("item") + said + "</div>";
+  return '<div class="wk-row bp-part">' + icon("item") + "<p><strong>" + esc(v.title) + "</strong></p>" + said +
     (v.notes || []).map(function (n) { return "<p>" + esc(n) + "</p>"; }).join("") + "</div>" + (v.rows || []).map(saveHtml).join("");
 }
 
@@ -139,7 +143,7 @@ function draw(data) {
   var n = data.saves.length;
   var calls = data.saves.some(function (s) { return s.call; });
   return "<section>" + (n > 1 ? "<h2>" + esc(n) + (calls ? " changes: " : " saves: ") + esc(data.title) + "</h2>" : "") +
-    data.saves.map(function (s) { return s.call ? callHtml(s) : saveHtml(s); }).join("") +
+    '<div class="bp-parts">' + data.saves.map(function (s) { return s.call ? callHtml(s) : saveHtml(s); }).join("") + "</div>" +
     '<p class="wk-question"><strong>' + question(data) + "</strong></p></section>";
 }
 

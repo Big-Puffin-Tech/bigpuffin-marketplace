@@ -53,7 +53,7 @@ import { fetchFunctions, Unfetched } from "./hosted-functions.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** The setup skill's files, beside the knowledge-base plugin in Big Puffin's marketplace. */
-export const SETUP_FOLDER = resolve(HERE, "../../business-analyst/skills/setup/okb");
+export const SETUP_FOLDER = resolve(HERE, "../../assistant/skills/setup/okb");
 
 /** The file in the setup folder that keeps the business's name, slug and project between runs. */
 export const BUSINESS_FILE = ".okb-setup-business.json";

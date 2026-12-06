@@ -293,13 +293,22 @@ const LINES = slug => [
   { name: "Public sign-up off", holds: c => c.disable_signup === true, change: { disable_signup: true } },
 ];
 const KEY_LINE = "Asymmetric signing key";
+const shown = value => value === undefined ? "nothing" : JSON.stringify(value);
+/** What Supabase held of a setting's fields: in its answer to the change, when one was sent, and when read back. */
+const heldLine = (setting, answer, after, seconds) => Object.keys(setting.change).map(field =>
+  `${field}: ${answer ? `its answer to the change held ${shown(answer?.[field])}, and ` : ""}read back${seconds ? ` for ${seconds} seconds` : ""} it holds ${shown(after?.[field])}.`).join(" ");
+/** How long the auth settings are read back for, once changed. Supabase answers a change with the new settings, but its
+ * GET /config/auth gives the old ones for a while after: a real run read them back unchanged at once, and the dashboard
+ * showed every one of them kept a minute later. */
+export const READ_BACK = { tries: 24, pauseMs: 5000 };
 
 /**
  * Makes the five settings with the client api, and returns { code, lines }: one line per setting, or the line of the
  * call that failed. Code 0 only when all five hold when read back, AGAIN when the signing key needs another run, 1
- * otherwise. refusedLine(message) gives the line for a refused token.
+ * otherwise. refusedLine(message) gives the line for a refused token. Once it changes the auth settings, it reads them back
+ * until each holds, readBack.tries times at most, readBack.pauseMs apart.
  */
-export async function connectorSettings(api, { ref, slug }, refusedLine = said => `Supabase refused the token: ${said}.`) {
+export async function connectorSettings(api, { ref, slug }, refusedLine = said => `Supabase refused the token: ${said}.`, readBack = READ_BACK) {
   const call = (method, path, body, options) => api.call(method, `/v1/projects/${encodeURIComponent(ref)}${path}`, body, options);
   const lines = [];
   let doing = KEY_LINE;
@@ -309,11 +318,17 @@ export async function connectorSettings(api, { ref, slug }, refusedLine = said =
     const config = await call("GET", "/config/auth");
     const settings = LINES(slug);
     const missing = settings.filter(s => !s.holds(config));
-    if (missing.length) await call("PATCH", "/config/auth", Object.assign({}, ...missing.map(s => s.change)));
+    const answer = missing.length ? await call("PATCH", "/config/auth", Object.assign({}, ...missing.map(s => s.change))) : null;
     // Each setting read back, as Supabase now holds it.
     doing = "Reading the settings back";
     const { keys = [] } = await call("GET", "/config/auth/signing-keys");
-    const after = await call("GET", "/config/auth");
+    let after = await call("GET", "/config/auth");
+    let waited = 0;
+    for (let i = 1; answer && i < readBack.tries && !settings.every(s => s.holds(after)); i++) {
+      await new Promise(done => setTimeout(done, readBack.pauseMs));
+      waited += readBack.pauseMs;
+      after = await call("GET", "/config/auth");
+    }
     let ok = true;
     if (key.state === "throttled") lines.push(`${KEY_LINE}: Supabase asks to wait. Run this command again in 5 minutes.`);
     else if (key.state === "created") {
@@ -333,7 +348,7 @@ export async function connectorSettings(api, { ref, slug }, refusedLine = said =
     }
     for (const s of settings) {
       if (s.holds(after)) lines.push(`${s.name}: ${missing.includes(s) ? "done" : "already done"}.`);
-      else { ok = false; lines.push(`${s.name}: failed. Supabase did not keep it.`); }
+      else { ok = false; lines.push(`${s.name}: failed. Supabase did not keep it. ${heldLine(s, answer, after, Math.round(waited / 1000))}`); }
     }
     const later = key.state === "created" || key.state === "throttled";
     return { code: ok ? (later ? AGAIN : 0) : 1, lines };

@@ -7,7 +7,8 @@
 // `fit_stack` gives the catalogue's options that fit a brand's business profile, and `fill_routine` writes a payload of one
 // of Big Puffin's routines with its settings filled from the profile, both from lib/stack.mjs.
 // `check_text` runs the humanizer plugin's checks, copied beside this file, on a text there. `copy_samples` copies
-// the check skill's samples into the folder.
+// the check skill's samples into the folder, and `check_embedding` makes one vector with file search's gte-small model,
+// naming the runtime that made it, with nothing downloaded.
 // `draw_reference`, `draw_sop`, `report_page` and `embed_pictures` with style deck take the business's brand, read with
 // readBrand each time, from the knowledge-base plugin's styles/: the brand's --brand- properties, then the kind's stylesheet, after
 // the page's own style, with the brand's logo. With no Brand record, no sign-in or no grant, the page is plain. Each
@@ -22,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { check as humanizerCheck } from "./humanizer-checks.mjs";
 import { logoHtml, printStyle } from "./brand.mjs";
 import { catalogueOf, fillMasterLists, fillRoutine, fitStack } from "./stack.mjs";
+import { loadModel } from "./embedding.mjs";
 
 const SKILLS = fileURLToPath(new URL("../../skills/", import.meta.url));
 // The board's and graph's scripts and shells, which stay with the plugin while their skills are served by Big Puffin's connector.
@@ -164,7 +166,7 @@ export const TOOLS = [
   },
   {
     name: "draw_sop",
-    description: "Write a standard operating procedure for one routine, as an A4 page ready for print_pdf, from its version in force, which okb_routine_in_force names: the version and its approval on the first page, then its purpose, its trigger, each of its states with who, what, the tool, the checks and its run attributes, the handovers, the exceptions, the drawn state machine and the glossary terms it uses. A version that is not the one in force is refused. Every path is a full path directly inside the agent folder, and the page is a new file there; nothing is replaced. Beside the page it writes the page's outline, <name>.outline.md, and, where a Chromium browser is found, its picture, <name>.png. Read both before printing the page. Where the person is signed in and OKB holds the business's Brand record in General, the page takes its palette, fonts and logo; otherwise it is plain. Returns the page's path and size, the counts, outline_file, picture_file, the number of findings and look, brand or plain, never the page's content.",
+    description: "Write a standard operating procedure for one routine, as an A4 page ready for print_pdf, from its version in force, which okb_routine_in_force names: the version, who saved it and when on the first page, then its purpose, its trigger, each of its states with who, what, the tool, the checks and its run attributes, the handovers, the exceptions, the drawn state machine and the glossary terms it uses. A version that is not the one in force is refused. Every path is a full path directly inside the agent folder, and the page is a new file there; nothing is replaced. Beside the page it writes the page's outline, <name>.outline.md, and, where a Chromium browser is found, its picture, <name>.png. Read both before printing the page. Where the person is signed in and OKB holds the business's Brand record in General, the page takes its palette, fonts and logo; otherwise it is plain. Returns the page's path and size, the counts, outline_file, picture_file, the number of findings and look, brand or plain, never the page's content.",
     inputSchema: {
       type: "object",
       properties: {
@@ -284,6 +286,11 @@ export const TOOLS = [
   {
     name: "copy_samples",
     description: "Copy the check skill's sample files, check.html, check.progress.json, check.pdf, check.jpg, check.wav and check.mp4, from the knowledge-base plugin into the agent folder, for the check of this computer. A file of a sample's name already in the agent folder is left as it is. Returns copied, the names copied, already, the names already there as the sample, and differs, the names already there with other content.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "check_embedding",
+    description: "Make one vector of a check sentence with file search's gte-small model on this computer, as bigpuffin embed and upload_file do, downloading nothing, for the check of this computer. Returns runtime, native for ONNX Runtime's native build or web for its web build, with fallback saying why the native build did not load where it should have, dimensions, 384, and milliseconds. With the model or its runtime not on this computer yet, returns ok false with missing true: bigpuffin embed downloads them once.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
@@ -675,6 +682,16 @@ export function createTools({ agentFolder = null, readBrand = null }) {
     }
   }
 
+  /** One vector of a check sentence, made with the gte-small model already on this computer, and the runtime that made it. */
+  async function checkEmbedding() {
+    let model;
+    try { model = await loadModel({ download: false }); }
+    catch (err) { return { ok: false, missing: true, problem: err instanceof Error ? err.message : String(err) }; }
+    const started = Date.now();
+    const vector = await model.embed("This is the check sentence.");
+    return { ok: vector.length === 384, runtime: model.runtime, ...(model.fallback ? { fallback: model.fallback } : {}), dimensions: vector.length, milliseconds: Date.now() - started };
+  }
+
   /** Copies each check.* sample into the agent folder, leaving a file already there, and naming one that differs. */
   function copySamples() {
     if (!agentFolder) return { ok: false, problem: NO_FOLDER };
@@ -837,6 +854,7 @@ export function createTools({ agentFolder = null, readBrand = null }) {
         return asContent({ ...rest, sheets: JSON.parse(output).sheets });
       }
       if (name === "copy_samples") return asContent(copySamples());
+      if (name === "check_embedding") return asContent(await checkEmbedding());
       return asContent({ ok: false, problem: `No such tool: ${name}` });
     } catch (err) {
       return asContent({ ok: false, problem: `${name} failed: ${err instanceof Error ? err.message : String(err)}` });

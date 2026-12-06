@@ -2,7 +2,9 @@
 // session-upload.mjs to put each new copy in their sessions scope in OKB. Runs for a session opened on
 // a folder with an actor file, or on the agent folder the knowledge-base plugin's settings name, and does nothing
 // elsewhere. On Stop it copies the session that has just replied. On SessionStart it copies each session
-// in the same Claude Code project folder whose copy is missing or older than its JSONL file.
+// in the same Claude Code project folder whose copy is missing or older than its JSONL file. On Stop, after the copy, it
+// also starts bigpuffin work, which runs the business's device jobs on this computer for up to 5 minutes, in a process of
+// its own, unless a run already holds its lock file in the agent folder, or the knowledge-base plugin's work setting is off.
 import { spawn } from "node:child_process";
 import { mkdirSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -10,6 +12,8 @@ import { env, execPath, stdin } from "node:process";
 import { fileURLToPath } from "node:url";
 import { copySession, uploaded } from "./session-copy.mjs";
 import { actorFolder } from "../mcp/lib/actor-file.mjs";
+import { readLock, workOff } from "../cli/work.mjs";
+import { connection } from "./session-upload.mjs";
 
 const setting = value => { const t = value?.trim(); return t && !/^\$\{.*\}$/.test(t) ? t : undefined; };
 const samePath = (one, other) => process.platform === "win32" ? one.toLowerCase() === other.toLowerCase() : one === other;
@@ -54,11 +58,38 @@ export function copySessions(jsonlFiles, sessionsFolder) {
   return { written, replaced };
 }
 
-/** Runs the hook for one input from Claude Code. Returns the copies written and replaced. */
-export function run(input, options = env, upload = startUpload) {
+/** Runs the hook for one input from Claude Code. Returns the copies written and replaced, and on Stop whether bigpuffin
+ * work was started. */
+export function run(input, options = env, upload = startUpload, work = startWork) {
   const at = sessionFolder(input?.cwd, options);
   const transcript = input?.transcript_path;
   if (!at || !transcript) return { written: [], replaced: [] };
+  const copied = copyAndUpload(input, at, transcript, upload);
+  if (input.hook_event_name === "Stop") copied.work = shouldWork(at.folder, options) ? work(at, options) !== false : false;
+  return copied;
+}
+
+/** Whether bigpuffin work should start for the agent folder: its setting is on and no live run holds the lock. */
+export function shouldWork(folder, options = env) {
+  return !workOff(options) && !readLock(folder);
+}
+
+/** Starts bigpuffin work in the agent folder, in a process of its own that runs on after the hook has returned, signed in
+ * as the folder's actor file says, or as the plugin's settings say. Returns false when it has no sign-in to use. */
+function startWork(at, options) {
+  const script = fileURLToPath(new URL("../cli/bigpuffin.mjs", import.meta.url));
+  const args = [script, "work"];
+  if (at.connection === "settings") {
+    const who = connection();
+    if (!who) return false;
+    args.push("--project", who.ref, "--email", who.email);
+  }
+  const child = spawn(execPath, args, { cwd: at.folder, env: options, detached: true, stdio: "ignore", windowsHide: true });
+  child.unref();
+  return true;
+}
+
+function copyAndUpload(input, at, transcript, upload) {
   const sessionsFolder = join(at.folder, "sessions");
   let files = [transcript];
   if (input.hook_event_name === "SessionStart") {

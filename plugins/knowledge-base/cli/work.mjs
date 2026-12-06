@@ -1,0 +1,409 @@
+// bigpuffin work: runs OKB's device jobs on this computer, as the person signed in, between their own turns. The
+// knowledge-base plugin's Stop hook starts it in a process of its own after each turn, unless it already runs or the
+// person turned it off, and its work_jobs tool runs it for an agent.
+//
+//   node bigpuffin.mjs work [--project <ref> --email <email>]
+//
+// It claims one device job at a time with okb_claim_job, runs the handler for its kind, and ends it with okb_finish_job,
+// with the handler's result or the reason it failed. It stops when nothing waits, after 5 minutes, or when the computer
+// goes onto battery. A job the run stops in the middle of is handed back with okb_release_job, which uses none of its
+// attempts, so the next turn's run takes it up again. While it runs it holds a lock file, .okb-work.json, in the agent
+// folder, which names how many jobs it is helping with, for the assistant plugin's "Helping with N jobs" beside the
+// Dashboard button. It doesn't run on battery, where the computer says so, nor when the knowledge-base plugin's work
+// setting is off. While the plugin's watch setting is on, the run first keeps the person's own folders current, as
+// watch.mjs says.
+import { spawnSync } from "node:child_process";
+import { closeSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { join } from "node:path";
+import { embedWaiting } from "./embed.mjs";
+import { openDatabase, sqlFile } from "../mcp/lib/duckdb.mjs";
+import { loadNormalisers } from "../mcp/lib/normalise.mjs";
+import { openCopies, sourceScope } from "./query.mjs";
+
+export const WORK_USAGE = `Usage: node bigpuffin.mjs work [--project <ref> --email <email>]
+
+work runs your business's device jobs on this computer, signed in as you, one at a time: the jobs that need no Claude,
+such as making file search's vectors and profiling and matching the copies of your systems. It takes jobs only in the
+scopes where you may open files and add or change them. It stops when nothing waits, after 5 minutes, or when the
+computer goes onto battery. The knowledge-base plugin starts it after each of your turns, unless its work setting is
+off. SUPABASE_PROJECT_REF and SUPABASE_AUTH_EMAIL, set together, stand in for --project and --email. Without --project,
+a folder holding an actor file works as the person the file names.`;
+
+/** The lock file in the agent folder, and how long a run takes jobs. */
+export const LOCK_FILE = ".okb-work.json";
+export const RUN_LIMIT_MS = 5 * 60 * 1000;
+/** A lock older than this was left by a run that ended without removing it. */
+export const STALE_MS = RUN_LIMIT_MS + 5 * 60 * 1000;
+
+const message = err => err instanceof Error ? err.message : String(err);
+
+/** Whether the knowledge-base plugin's work setting is off: "off", "no" or "false", in any case. */
+export const workOff = (env = process.env) => /^(off|no|false)$/i.test(String(env.CLAUDE_PLUGIN_OPTION_WORK ?? "").trim());
+
+/** Whether the knowledge-base plugin's watch setting, "Keep my systems current", is on: "on", in any case, and nothing else. */
+export const watchOn = (env = process.env) => /^on$/i.test(String(env.CLAUDE_PLUGIN_OPTION_WATCH ?? "").trim());
+
+const alive = pid => {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (err) { return err?.code === "EPERM"; }
+};
+
+/** The lock file's contents, { pid, started, jobs }, while a live run holds it, or null. */
+export function readLock(folder, now = Date.now()) {
+  let lock;
+  try { lock = JSON.parse(readFileSync(join(folder, LOCK_FILE), "utf8")); } catch { return null; }
+  if (!lock || typeof lock.started !== "number" || now - lock.started > STALE_MS || !alive(lock.pid)) return null;
+  return lock;
+}
+
+/** Takes the lock for this process, or returns false while another live run holds it. A lock left by a run that ended
+ * is taken over. */
+export function takeLock(folder, { pid = process.pid, now = Date.now() } = {}) {
+  const file = join(folder, LOCK_FILE);
+  for (let tries = 0; tries < 2; tries++) {
+    try {
+      const fd = openSync(file, "wx");
+      writeSync(fd, JSON.stringify({ pid, started: now, jobs: 0 }));
+      closeSync(fd);
+      return true;
+    } catch (err) {
+      if (err?.code !== "EEXIST") throw err;
+      if (readLock(folder, now)) return false;
+      rmSync(file, { force: true });
+    }
+  }
+  return false;
+}
+
+/** Writes how many jobs the run is helping with into the lock it holds. */
+export function noteJobs(folder, jobs, { pid = process.pid } = {}) {
+  const file = join(folder, LOCK_FILE);
+  let lock;
+  try { lock = JSON.parse(readFileSync(file, "utf8")); } catch { return; }
+  if (lock?.pid !== pid) return;
+  const next = `${file}.${pid}`;
+  writeFileSync(next, JSON.stringify({ ...lock, jobs }));
+  renameSync(next, file);
+}
+
+/** Removes the lock, if this process holds it. */
+export function releaseLock(folder, { pid = process.pid } = {}) {
+  const file = join(folder, LOCK_FILE);
+  try { if (JSON.parse(readFileSync(file, "utf8"))?.pid !== pid) return; } catch { return; }
+  rmSync(file, { force: true });
+}
+
+/**
+ * Whether the computer runs on its battery: true, false, or null where it doesn't say, which counts as mains power.
+ * macOS: pmset -g batt names the source it draws from. Linux: /sys/class/power_supply, where a mains supply online
+ * means mains, and a battery discharging with none online means battery. Windows: Win32_Battery's BatteryStatus, 1
+ * while it discharges; a computer with no battery answers nothing.
+ */
+export function onBattery({ platform = process.platform, run = spawnSync, sys = "/sys/class/power_supply" } = {}) {
+  try {
+    if (platform === "darwin") {
+      const out = run("pmset", ["-g", "batt"], { encoding: "utf8", timeout: 3000 });
+      if (out.status !== 0) return null;
+      if (/'Battery Power'/.test(out.stdout)) return true;
+      if (/'AC Power'/.test(out.stdout)) return false;
+      return null;
+    }
+    if (platform === "linux") {
+      const read = (name, field) => { try { return readFileSync(join(sys, name, field), "utf8").trim(); } catch { return ""; } };
+      let mains = false, discharging = false, seen = false;
+      for (const name of readdirSync(sys)) {
+        const type = read(name, "type");
+        if (type === "Mains" || type === "USB") { seen = true; if (read(name, "online") === "1") mains = true; }
+        if (type === "Battery") { seen = true; if (read(name, "status") === "Discharging") discharging = true; }
+      }
+      if (!seen) return null;
+      return mains ? false : discharging;
+    }
+    if (platform === "win32") {
+      const out = run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+        "(Get-CimInstance -ClassName Win32_Battery | Select-Object -First 1).BatteryStatus"], { encoding: "utf8", timeout: 10000, windowsHide: true });
+      const status = Number.parseInt(String(out.stdout ?? "").trim(), 10);
+      if (out.status !== 0 || !Number.isFinite(status)) return null;
+      return status === 1;
+    }
+  } catch { return null; }
+  return null;
+}
+
+/** Thrown by a handler that stops before its job is done, such as at the run's time limit or on battery: the run hands
+ * the job back with progress, how far it got, and stops for reason. */
+export class Unfinished extends Error {
+  constructor(reason, progress = {}) {
+    super(`The run stopped before the job was done: ${reason}.`);
+    this.reason = reason;
+    this.progress = progress;
+  }
+}
+
+/** The embed handler: makes the vectors of the job's file, for the time the run has left, looking at the battery
+ * before each claim of parts. A run stopped by either hands the job back unfinished. */
+export function embedHandler(loadModel) {
+  let model;
+  return async ({ job, call, timeLimitMs, battery = () => null }) => {
+    model ??= await loadModel({ say: () => {} });
+    const file = job.payload?.file;
+    if (!file) throw new Error("The job names no file.");
+    const result = await embedWaiting({ call, model, file, timeLimitMs, stop: () => battery() === true ? "battery" : null });
+    const made = { embedded: result.embedded, failed: result.failed, passed_over: result.passed_over, runtime: model.runtime, seconds: result.seconds };
+    if (result.stopped === "time limit" || result.stopped === "battery") throw new Unfinished(result.stopped, made);
+    return made;
+  };
+}
+
+/** The pairs match_judge takes in one job, and the matches okb_save_matches takes in one call. */
+export const JUDGE_BATCH = 50;
+export const SAVE_BATCH = 200;
+
+const profileTitle = (source, object) => `Profile: ${source} ${object}`;
+
+/** One object's copies profiled with profile.sql: { scope, profile }, where profile is { source, object, rows, files,
+ * fields: [{ field, type, empty, distinct_values, likely_key, samples }], profiled_at }. */
+async function profileObject({ call, storage, db, source, object }) {
+  if (!source || !object) throw new Error("The job names no source and object.");
+  const scope = await sourceScope(call, source);
+  const copies = await openCopies(db, storage, scope, object);
+  if (!copies.files) throw new Error(`${source} has no copy of ${object} yet, so there is nothing to profile.`);
+  const fields = await db.all(sqlFile("profile.sql"));
+  return { scope, profile: { source, object, rows: fields[0]?.rows ?? 0, files: copies.files,
+    fields: fields.map(({ rows: _rows, ...f }) => f), profiled_at: new Date().toISOString() } };
+}
+
+/** The evidence record holding an object's last profile in the source's own scope, as okb_show_record gives it, or
+ * null. A record of the same title in another scope is never taken, so a profile is never saved where the source's
+ * readers cannot see it, nor over a record someone else keeps. */
+async function lastProfile(call, scope, source, object) {
+  const title = profileTitle(source, object);
+  const found = await call("okb_find_records", { p_kind: "evidence", p_title: title });
+  for (const hit of (found?.items ?? []).filter(x => String(x.title).trim().toLowerCase() === title.toLowerCase())) {
+    const shown = await call("okb_show_record", { p_record: hit.record_id });
+    if (shown && (shown.scope_name ?? shown.scope) === scope.scope) return shown;
+  }
+  return null;
+}
+
+/** Saves a profile in its evidence record: a new version of the record when one is there, or a new record in the
+ * source's scope that describes the source's record. Returns the evidence record's id. */
+async function saveProfile(call, scope, profile, before) {
+  const reason = `Profiled ${profile.rows} rows of ${profile.object} on this computer.`;
+  if (before?.record_id) {
+    // A change sets each field it names whole, so the record's other properties go with the new profile.
+    const properties = { ...(before.payload?.properties ?? {}), profile };
+    const changed = await call("okb_change_record", { p_record: before.record_id, p_reason: reason, p_fields: { properties } });
+    if (changed?.refused) throw new Error(changed.problem);
+    return before.record_id;
+  }
+  const system = scope.system ?? profile.source;
+  const added = await call("okb_add_record", { p_scope: scope.scope, p_kind: "evidence", p_title: profileTitle(profile.source, profile.object), p_reason: reason,
+    p_fields: { summary: `${profile.rows} rows and ${profile.fields.length} fields of ${system}'s ${profile.object}: each field's type, empty and distinct values, likely keys and 5 sample values.`,
+      source_reference: null, source_date: profile.profiled_at.slice(0, 10), standing: "observed",
+      limitations: "Counted from the copies in Storage when the profile ran. Sample values are the 5 most common, each cut to 200 characters.",
+      properties: { profile } } });
+  if (added?.refused) throw new Error(added.problem);
+  const id = added?.record_id ?? added?.version?.record_id;
+  if (!id) throw new Error("OKB saved the profile but gave no record id.");
+  const linked = await call("okb_link", { p_record: id, p_target: scope.record_id ?? `Source: ${profile.source}`, p_relation: "describes", p_reason: "The profile describes the source's object." });
+  if (linked?.refused) throw new Error(linked.problem);
+  return id;
+}
+
+/** A job added for the source with okb_add_source_job, or a throw with its refusal. */
+async function addJob(call, source, kind, payload, object) {
+  const added = await call("okb_add_source_job", { p_source: source, p_kind: kind, p_payload: payload, ...(object ? { p_object: object } : {}) });
+  if (added?.refused) throw new Error(added.problem);
+  return added?.job_id ?? null;
+}
+
+/** The profile handler: each field's type, empty and distinct counts, likely key and samples, saved as evidence, then
+ * a propose_terms job for the session. storage reads the person's Storage; open opens a database. */
+export function profileHandler({ storage, open = openDatabase }) {
+  return async ({ job, call }) => {
+    const { source, object } = job.payload ?? {};
+    const db = await open();
+    try {
+      const { scope, profile } = await profileObject({ call, storage, db, source, object });
+      const evidence = await saveProfile(call, scope, profile, await lastProfile(call, scope, source, object));
+      await addJob(call, source, "propose_terms", { object, profile }, object);
+      return { rows: profile.rows, fields: profile.fields.length, evidence };
+    } finally { db.close(); }
+  };
+}
+
+/** The drift handler: profiles again, and when a field appeared, disappeared or changed type since the last profile,
+ * saves the new one and adds a propose_terms job. */
+export function driftHandler({ storage, open = openDatabase }) {
+  return async ({ job, call }) => {
+    const { source, object } = job.payload ?? {};
+    const db = await open();
+    try {
+      const { scope, profile } = await profileObject({ call, storage, db, source, object });
+      const before = await lastProfile(call, scope, source, object);
+      const old = before?.payload?.properties?.profile?.fields ?? [];
+      await db.run("CREATE OR REPLACE TEMP TABLE before (field VARCHAR, type VARCHAR)");
+      await db.run("CREATE OR REPLACE TEMP TABLE now (field VARCHAR, type VARCHAR)");
+      for (const f of old) await db.run("INSERT INTO before VALUES ($1, $2)", [String(f.field), String(f.type)]);
+      for (const f of profile.fields) await db.run("INSERT INTO now VALUES ($1, $2)", [String(f.field), String(f.type)]);
+      const changes = await db.all(sqlFile("drift.sql"));
+      if (!changes.length) return { rows: profile.rows, fields: profile.fields.length, changes: [], proposed: false };
+      const evidence = await saveProfile(call, scope, profile, before);
+      await addJob(call, source, "propose_terms", { object, profile, drift: changes }, object);
+      return { rows: profile.rows, fields: profile.fields.length, changes, proposed: true, evidence };
+    } finally { db.close(); }
+  };
+}
+
+/** The roles a match job's object may give its fields, and the record's own fields read with them. */
+const ROLES = ["email", "phone", "name", "company", "company_number", "postcode", "address", "code"];
+
+/**
+ * The match handler: reads each object of the job, cleans each record's values with normalise.mjs, and runs match.sql
+ * over them. Pairs at 0.9 or above are saved with okb_save_matches, with the rule and the values that matched; a
+ * pair OKB refuses as split by a person is only counted. Pairs below whose two records are in one scope go to
+ * match_judge jobs in that scope, 50 to a job, each pair with both records' fields. A pair below 0.9 across two scopes
+ * is only counted: its rows never go into a job another scope's people could claim.
+ */
+export function matchHandler({ storage, open = openDatabase, normalisers = loadNormalisers }) {
+  return async ({ job, call }) => {
+    const objects = job.payload?.objects;
+    if (!Array.isArray(objects) || objects.length < 1) throw new Error("The job names no objects to match.");
+    const clean = await normalisers();
+    const db = await open();
+    try {
+      const records = [];
+      for (const [i, o] of objects.entries()) {
+        if (!o?.source || !o?.object || !o?.key) throw new Error("Each object of the job names its source, object and key field.");
+        const scope = await sourceScope(call, o.source);
+        const view = `src_${i}`;
+        const copies = await openCopies(db, storage, scope, o.object, view);
+        if (!copies.files) continue;
+        const roles = Object.fromEntries(ROLES.filter(r => typeof o.fields?.[r] === "string").map(r => [r, o.fields[r]]));
+        const rows = await db.all(`SELECT * FROM "${view}"`);
+        for (const row of rows) {
+          const value = role => roles[role] === undefined ? null : row[roles[role]];
+          const key = row[o.key];
+          if (key === null || key === undefined || key === "") continue;
+          const address = clean.address(value("address"));
+          const name = clean.name(value("name")) ?? clean.company(value("company"));
+          const words = [...new Set([...clean.words(value("name")), ...clean.words(value("company"))])];
+          const label = (o.label ? row[o.label] : null) ?? value("name") ?? value("company") ?? value("email") ?? String(key);
+          records.push({ id: records.length, scope: scope.scope, source: o.source, object: o.object, key: String(key), label: String(label), name, words,
+            email: clean.email(value("email")), phone: clean.phone(value("phone"), o.country),
+            company_number: value("company_number") === null ? null : String(value("company_number")).replace(/\s+/g, "").toUpperCase() || null,
+            code: value("code") === null ? null : String(value("code")).trim() || null,
+            postcode: clean.postcode(value("postcode")) ?? address?.postcode ?? null, row });
+        }
+      }
+      await db.run(`CREATE OR REPLACE TEMP TABLE clean (id INTEGER, source VARCHAR, object VARCHAR, key VARCHAR, name VARCHAR, words VARCHAR[],
+        email VARCHAR, phone VARCHAR, company_number VARCHAR, code VARCHAR, postcode VARCHAR)`);
+      for (const r of records)
+        await db.run("INSERT INTO clean VALUES ($1, $2, $3, $4, $5, list_filter(string_split($6, ' '), lambda w: w <> ''), $7, $8, $9, $10, $11)",
+          [r.id, r.source, r.object, r.key, r.name, r.words.join(" "), r.email, r.phone, r.company_number, r.code, r.postcode]);
+      const pairs = await db.script(sqlFile("match.sql"));
+      const side = (r, fields = false) => ({ source: r.source, object: r.object, key: r.key, label: r.label, ...(fields ? { fields: r.row } : {}) });
+      const sure = pairs.filter(p => p.confidence >= 0.9), doubtful = pairs.filter(p => p.confidence < 0.9);
+      const judged = doubtful.filter(p => records[p.a].scope === records[p.b].scope);
+      const totals = { records: records.length, saved: 0, already: 0, skipped_banned: 0, to_judge: judged.length,
+        across_scopes: doubtful.length - judged.length, judge_jobs: [] };
+      for (let at = 0; at < sure.length; at += SAVE_BATCH) {
+        const matches = sure.slice(at, at + SAVE_BATCH).map(p => ({ a: side(records[p.a]), b: side(records[p.b]), confidence: p.confidence,
+          reason: { rule: p.rule, values: p.values } }));
+        const out = await call("okb_save_matches", { p_job: job.job_id, p_matches: matches });
+        if (out?.refused) throw new Error(out.problem);
+        for (const k of ["saved", "already", "skipped_banned"]) totals[k] += Number(out?.[k] ?? 0);
+      }
+      const byScope = new Map();
+      for (const p of judged) byScope.set(records[p.a].scope, [...(byScope.get(records[p.a].scope) ?? []), p]);
+      for (const pairsIn of byScope.values()) {
+        for (let at = 0; at < pairsIn.length; at += JUDGE_BATCH) {
+          const batch = pairsIn.slice(at, at + JUDGE_BATCH).map(p => ({ a: side(records[p.a], true), b: side(records[p.b], true), confidence: p.confidence,
+            reason: { rule: p.rule, values: p.values } }));
+          totals.judge_jobs.push(await addJob(call, batch[0].a.source, "match_judge", { pairs: batch }));
+        }
+      }
+      return totals;
+    } finally { db.close(); }
+  };
+}
+
+/** How many device jobs of the given kinds wait for the person, the one they hold included. */
+async function waitingCount(call, kinds) {
+  try {
+    const w = await call("okb_waiting_jobs", {});
+    return (w?.waiting ?? []).filter(x => x.lane === "device" && kinds.includes(x.kind)).reduce((n, x) => n + (Number(x.jobs) || 0), 0);
+  } catch { return 0; }
+}
+
+/**
+ * Claims, runs and ends device jobs, one at a time, until nothing waits, the time limit passes, or the computer goes
+ * onto battery. call(fn, args) runs one OKB function as the person. handlers maps a kind to an async function of
+ * { job, call, timeLimitMs, battery } that gives the job's result, throws its reason, or throws Unfinished to hand the
+ * job back. note(n) is told how many jobs the run is helping with. Returns the jobs done, failed and handed back, the
+ * results of those done, the progress of those handed back, the reasons of those failed, and why it stopped.
+ */
+export async function work({ call, handlers, note = () => {}, battery = () => onBattery(), clock = Date.now, timeLimitMs = RUN_LIMIT_MS }) {
+  const started = clock();
+  const kinds = Object.keys(handlers);
+  let done = 0, failed = 0, released = 0, stopped = "nothing waits";
+  const problems = [], results = [], progress = [];
+  for (;;) {
+    const left = timeLimitMs - (clock() - started);
+    if (left <= 0) { stopped = "time limit"; break; }
+    if (battery() === true) { stopped = "battery"; break; }
+    const claim = await call("okb_claim_job", { p_lane: "device", p_kinds: kinds });
+    const job = claim?.job;
+    if (!job) break;
+    note(Math.max(1, await waitingCount(call, kinds)));
+    let result = null, problem = null;
+    try { result = await handlers[job.kind]({ job, call, timeLimitMs: left, battery }); }
+    catch (err) {
+      if (err instanceof Unfinished) {
+        // Handed back, the job uses none of its attempts and waits for the next run. A hand-back OKB refuses leaves
+        // the job to wait out its claim's 10 minutes, which counts its attempt.
+        try {
+          const back = await call("okb_release_job", { p_job: job.job_id, p_progress: err.progress ?? {} });
+          if (back?.refused) { failed++; if (!problems.includes(back.problem)) problems.push(back.problem); }
+          else { released++; progress.push(err.progress ?? {}); }
+        } catch (e) { failed++; const p = message(e); if (!problems.includes(p)) problems.push(p); }
+        stopped = err.reason;
+        break;
+      }
+      problem = message(err) || "The job failed on this computer.";
+    }
+    // A finish OKB refuses, such as one past the claim's 10 minutes, leaves the job to be claimed again.
+    try {
+      const ended = await call("okb_finish_job", { p_job: job.job_id, ...(problem ? { p_error: problem } : { p_result: result ?? {} }) });
+      if (ended?.refused) problem ??= ended.problem;
+    } catch (err) { problem ??= message(err); }
+    if (problem) { failed++; if (!problems.includes(problem)) problems.push(problem); } else { done++; results.push(result ?? {}); }
+  }
+  note(0);
+  return { done, failed, released, stopped, problems, results, progress, seconds: Math.round((clock() - started) / 1000) };
+}
+
+/** bigpuffin work, in the agent folder, with the lock held. While the watch setting is on, keepCurrent runs first: it
+ * sends the watched folders' changed files, and says what it did. Returns the exit code; quiet unless say is given. */
+export async function runWork({ folder, call, handlers, env = process.env, say = () => {}, battery = () => onBattery(), keepCurrent = null }) {
+  if (workOff(env)) { say("The knowledge-base plugin's work setting is off."); return 0; }
+  if (battery() === true) { say("This computer runs on its battery, so bigpuffin work runs no jobs."); return 0; }
+  if (!takeLock(folder)) { say("bigpuffin work already runs for this folder."); return 0; }
+  try {
+    if (keepCurrent && watchOn(env)) {
+      // A failure here is said, and the jobs still run.
+      try { await keepCurrent(); } catch (err) { say(`Keeping your systems current stopped: ${message(err)}`); }
+    }
+    const result = await work({ call, handlers, battery, note: n => noteJobs(folder, n) });
+    say(`Ran ${result.done + result.failed + result.released} jobs in ${result.seconds} s: ${result.done} done, ${result.failed} failed, ${result.released} handed back unfinished. Stopped: ${result.stopped}.`);
+    for (const problem of result.problems) say(`A job failed: ${problem}`);
+    return 0;
+  } catch (err) {
+    // A project without the job queue, upgrade 0027-job-queue, has nothing to claim.
+    say(`bigpuffin work stopped: ${message(err)}`);
+    return 1;
+  } finally {
+    releaseLock(folder);
+  }
+}

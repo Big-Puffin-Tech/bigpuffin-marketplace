@@ -439,14 +439,16 @@ export async function uploadObject(url, key, accessToken, bucket, path, body, co
   }));
 }
 
-/** The files under one folder of a bucket that the signed-in user may see. A missing bucket lists nothing. */
-export async function listObjects(url, key, accessToken, bucket, prefix = "") {
+/** The files under one folder of a bucket that the signed-in user may see. A missing bucket lists nothing. With
+ * newestFirst, names are listed last first, so a source's copies' newest date folder, under sources/, comes first. */
+export async function listObjects(url, key, accessToken, bucket, prefix = "", { newestFirst = false } = {}) {
   if (!BUCKET.test(String(bucket))) return { ok: false, problem: `Not a bucket name: ${bucket}` };
   if (objectPath(prefix, { folder: true }) === null) return { ok: false, problem: `Not a folder inside a bucket: ${prefix}` };
   const result = await answer(await fetch(`${url}/storage/v1/object/list/${bucket}`, {
     method: "POST",
     headers: headers(key, accessToken),
-    body: JSON.stringify({ prefix: String(prefix ?? "").replace(/\/$/, ""), limit: ROW_LIMIT + 1 }),
+    body: JSON.stringify({ prefix: String(prefix ?? "").replace(/\/$/, ""), limit: ROW_LIMIT + 1,
+      ...(newestFirst ? { sortBy: { column: "name", order: "desc" } } : {}) }),
   }));
   if (!result.ok || !Array.isArray(result.body)) return result;
   // Supabase lists a subfolder as an entry with no id.

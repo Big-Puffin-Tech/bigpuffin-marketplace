@@ -1,0 +1,1224 @@
+{
+ "title": "Starter routines: brand operations",
+ "payload": {
+  "model_kind": "proposed_target",
+  "source_version": "",
+  "source_status": "Big Puffin's starter routines",
+  "description": "Big Puffin's starter routines for a new product brand selling through a store, with a 3PL and a team chat: launching a product, taking and fulfilling orders, restocking from the supplier, handling returns and paying suppliers. Each setting that names the business profile is filled from the brand's own profile, and each question from the creator's answer, when the brand copies them. Each step runs one of Big Puffin's general actions with its settings: no workflow plugin is named.",
+  "graph": {
+   "format_version": 1,
+   "nodes": [
+    {
+     "id": "r0.1",
+     "type": "routine",
+     "label": "Launching a product",
+     "attributes": {
+      "reference": "0.1",
+      "operation": "operations",
+      "basis": "intended",
+      "name": "launch-product"
+     }
+    },
+    {
+     "id": "s0.1",
+     "type": "start",
+     "label": "A new product is ready to sell",
+     "attributes": {}
+    },
+    {
+     "id": "a0.1.1",
+     "type": "activity",
+     "label": "Take the product's details",
+     "attributes": {
+      "reference": "1.1",
+      "action": "ask",
+      "performed_by": "owner",
+      "approval": "",
+      "settings": {
+       "fields": [
+        "sku",
+        "title",
+        "price",
+        "barcode",
+        "weight_grams",
+        "pictures"
+       ],
+       "save": true,
+       "scope": "general",
+       "title": "Product: <title> (<sku>)"
+      }
+     }
+    },
+    {
+     "id": "a0.1.2",
+     "type": "activity",
+     "label": "Make the product in the store",
+     "attributes": {
+      "reference": "1.2",
+      "action": "change_system",
+      "performed_by": "agent",
+      "approval": "owner",
+      "settings": {
+       "connector": "shopify",
+       "account": "store",
+       "action": "create_product",
+       "input": {
+        "sku": "<sku>",
+        "title": "<title>",
+        "price": "<price>",
+        "barcode": "<barcode>",
+        "weight_grams": "<weight_grams>",
+        "status": "DRAFT"
+       }
+      }
+     }
+    },
+    {
+     "id": "a0.1.3",
+     "type": "activity",
+     "label": "Make the product in the warehouse",
+     "attributes": {
+      "reference": "1.3",
+      "action": "change_system",
+      "performed_by": "agent",
+      "approval": "owner",
+      "settings": {
+       "connector": "mintsoft",
+       "account": "warehouse",
+       "action": "create_product",
+       "input": {
+        "sku": "<sku>",
+        "name": "<title>",
+        "client_id": {
+         "ask": "What is your brand's client ID in Mintsoft, from your 3PL?"
+        }
+       }
+      }
+     }
+    },
+    {
+     "id": "a0.1.4",
+     "type": "activity",
+     "label": "Set the product's price in the store",
+     "attributes": {
+      "reference": "1.4",
+      "action": "change_system",
+      "performed_by": "agent",
+      "approval": "owner",
+      "settings": {
+       "connector": "shopify",
+       "account": "store",
+       "action": "prices",
+       "input": {
+        "variants": [
+         {
+          "sku": "<sku>",
+          "price": "<price>"
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "id": "a0.1.5",
+     "type": "activity",
+     "label": "Add the product's pictures in the store",
+     "attributes": {
+      "reference": "1.5",
+      "action": "change_system",
+      "performed_by": "agent",
+      "approval": "owner",
+      "settings": {
+       "connector": "shopify",
+       "account": "store",
+       "action": "images",
+       "input": {
+        "sku": "<sku>",
+        "pictures": "<pictures>"
+       }
+      }
+     }
+    },
+    {
+     "id": "a0.1.6",
+     "type": "activity",
+     "label": "Put the product on sale",
+     "attributes": {
+      "reference": "1.6",
+      "action": "change_system",
+      "performed_by": "agent",
+      "approval": "owner",
+      "settings": {
+       "connector": "shopify",
+       "account": "store",
+       "action": "activate",
+       "input": {
+        "sku": "<sku>",
+        "publication": "Online Store"
+       }
+      }
+     }
+    },
+    {
+     "id": "a0.1.7",
+     "type": "activity",
+     "label": "Tell the team",
+     "attributes": {
+      "reference": "1.7",
+      "action": "message",
+      "performed_by": "agent",
+      "approval": "",
+      "settings": {
+       "connector": "slack",
+       "account": "team",
+       "action": "post",
+       "to": {
+        "ask": "Which Slack channel should the team's updates go to? Give its ID, such as C0123456789."
+       },
+       "text": "<title> (<sku>) is on sale."
+      }
+     }
+    },
+    {
+     "id": "x0.1",
+     "type": "end",
+     "label": "Product on sale",
+     "attributes": {}
+    },
+    {
+     "id": "r0.2",
+     "type": "routine",
+     "label": "Taking and fulfilling orders",
+     "attributes": {
+      "reference": "0.2",
+      "operation": "operations",
+      "basis": "intended",
+      "name": "orders"
+     }
+    },
+    {
+     "id": "s0.2",
+     "type": "start",
+     "label": "Each morning, the store's new orders",
+     "attributes": {}
+    },
+    {
+     "id": "a0.2.1",
+     "type": "activity",
+     "label": "Find the store's new orders",
+     "attributes": {
+      "reference": "2.1",
+      "action": "read_system",
+      "performed_by": "agent",
+      "approval": "",
+      "settings": {
+       "connector": "shopify",
+       "account": "store",
+       "action": "unfulfilled",
+       "input": {
+        "days": 1
+       },
+       "each": "orders",
+       "hold_over": {
+        "profile": "monthly_orders",
+        "per": 10,
+        "round": "up",
+        "min": 3
+       }
+      }
+     }
+    },
+    {
+     "id": "a0.2.2",
+     "type": "activity",
+     "label": "Send each order to the warehouse",
+     "attributes": {
+      "reference": "2.2",
+      "action": "change_system",
+      "performed_by": "agent",
+      "approval": "owner",
+      "cases": {
+       "orders": []
+      },
+      "settings": {
+       "connector": "mintsoft",
+       "account": "warehouse",
+       "action": "create_order",
+       "input": {
+        "order_number": "<name>",
+        "warehouse_id": {
+         "ask": "What is your warehouse's ID in Mintsoft, from your 3PL?"
+        },
+        "client_id": {
+         "ask": "What is your brand's client ID in Mintsoft, from your 3PL?"
+        },
+        "items": "<lineItems>"
+       }
+      }
+     }
+    },
+    {
+     "id": "a0.2.3",
+     "type": "activity",
+     "label": "Mark each order sent in the store",
+     "attributes": {
+      "reference": "2.3",
+      "action": "change_system",
+      "performed_by": "agent",
+      "approval": "",
+      "settings": {
+       "connector": "shopify",
+       "account": "store",
+       "action": "tag",
+       "input": {
+        "id": "<id>",
+        "add": [
+         "sent-to-warehouse"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "id": "a0.2.4",
+     "type": "activity",
+     "label": "Tell the team",
+     "attributes": {
+      "reference": "2.4",
+      "action": "message",
+      "performed_by": "agent",
+      "approval": "",
+      "settings": {
+       "connector": "slack",
+       "account": "team",
+       "action": "post",
+       "to": {
+        "ask": "Which Slack channel should the team's updates go to? Give its ID, such as C0123456789."
+       },
+       "text": "<count> orders went to the warehouse today."
+      }
+     }
+    },
+    {
+     "id": "x0.2",
+     "type": "end",
+     "label": "Orders with the warehouse",
+     "attributes": {}
+    },
+    {
+     "id": "r0.3",
+     "type": "routine",
+     "label": "Restocking from the supplier",
+     "attributes": {
+      "reference": "0.3",
+      "operation": "operations",
+      "basis": "intended",
+      "name": "restock"
+     }
+    },
+    {
+     "id": "s0.3",
+     "type": "start",
+     "label": "Each Monday, the warehouse's stock",
+     "attributes": {}
+    },
+    {
+     "id": "a0.3.0",
+     "type": "activity",
+     "label": "Find the brand's products",
+     "attributes": {
+      "reference": "3.1",
+      "action": "find",
+      "performed_by": "agent",
+      "approval": "",
+      "settings": {
+       "in": "records",
+       "kind": "evidence",
+       "scope": "general",
+       "title": "Product:",
+       "each": true
+      }
+     }
+    },
+    {
+     "id": "a0.3.1",
+     "type": "activity",
+     "label": "Check each product's stock",
+     "attributes": {
+      "reference": "3.2",
+      "action": "read_system",
+      "performed_by": "agent",
+      "approval": "",
+      "cases": {
+       "skus": []
+      },
+      "settings": {
+       "connector": "mintsoft",
+       "account": "warehouse",
+       "action": "stock",
+       "input": {
+        "sku": "<sku>"
+       },
+       "reorder_point": {
+        "profile": "monthly_orders",
+        "per": 2,
+        "round": "up",
+        "min": 1
+       }
+      }
+     }
+    },
+    {
+     "id": "a0.3.2",
+     "type": "activity",
+     "label": "Raise a purchase order",
+     "attributes": {
+      "reference": "3.3",
+      "action": "assign_task",
+      "performed_by": "agent",
+      "approval": "owner",
+      "settings": {
+       "scope": "general",
+       "title": "Purchase order: <supplier> <sku> <today>",
+       "description": "Order <quantity> of <sku> from <supplier>.",
+       "done_when": "The supplier has the purchase order.",
+       "assignee_role": "owner",
+       "supplier": {
+        "ask": "Who is your product's supplier?"
+       },
+       "quantity": {
+        "profile": "monthly_orders",
+        "min": 1
+       }
+      }
+     }
+    },
+    {
+     "id": "a0.3.3",
+     "type": "activity",
+     "label": "Book the goods in at the warehouse",
+     "attributes": {
+      "reference": "3.4",
+      "action": "change_system",
+      "performed_by": "agent",
+      "approval": "owner",
+      "settings": {
+       "connector": "mintsoft",
+       "account": "warehouse",
+       "action": "create_asn",
+       "input": {
+        "warehouse_id": {
+         "ask": "What is your warehouse's ID in Mintsoft, from your 3PL?"
+        },
+        "client_id": {
+         "ask": "What is your brand's client ID in Mintsoft, from your 3PL?"
+        },
+        "goods_in_type": {
+         "ask": "How do your supplier's goods arrive at the warehouse: cartons or pallets?"
+        },
+        "confirm": false,
+        "po_reference": "Purchase order: <supplier> <sku> <today>",
+        "estimated_delivery": "<delivery day>",
+        "items": [
+         {
+          "sku": "<sku>",
+          "quantity": "<quantity>"
+         }
+        ]
+       },
+       "supplier": {
+        "ask": "Who is your product's supplier?"
+       },
+       "quantity": {
+        "profile": "monthly_orders",
+        "min": 1
+       }
+      }
+     }
+    },
+    {
+     "id": "a0.3.4",
+     "type": "activity",
+     "label": "Tell the team",
+     "attributes": {
+      "reference": "3.5",
+      "action": "message",
+      "performed_by": "agent",
+      "approval": "",
+      "settings": {
+       "connector": "slack",
+       "account": "team",
+       "action": "post",
+       "to": {
+        "ask": "Which Slack channel should the team's updates go to? Give its ID, such as C0123456789."
+       },
+       "text": "Purchase order <po_reference> is booked in at the warehouse."
+      }
+     }
+    },
+    {
+     "id": "x0.3",
+     "type": "end",
+     "label": "Goods booked in",
+     "attributes": {}
+    },
+    {
+     "id": "r0.4",
+     "type": "routine",
+     "label": "Handling returns",
+     "attributes": {
+      "reference": "0.4",
+      "operation": "operations",
+      "basis": "intended",
+      "name": "returns"
+     }
+    },
+    {
+     "id": "s0.4",
+     "type": "start",
+     "label": "A customer asks to return an order",
+     "attributes": {}
+    },
+    {
+     "id": "a0.4.1",
+     "type": "activity",
+     "label": "Read the order",
+     "attributes": {
+      "reference": "4.1",
+      "action": "read_system",
+      "performed_by": "agent",
+      "approval": "",
+      "settings": {
+       "connector": "shopify",
+       "account": "store",
+       "action": "order",
+       "input": {
+        "order_id": "<order_id>"
+       },
+       "return_window_days": {
+        "ask": "How many days after delivery do you take a return?"
+       }
+      }
+     }
+    },
+    {
+     "id": "a0.4.2",
+     "type": "activity",
+     "label": "Mark the order as returned in the store",
+     "attributes": {
+      "reference": "4.2",
+      "action": "change_system",
+      "performed_by": "agent",
+      "approval": "owner",
+      "settings": {
+       "connector": "shopify",
+       "account": "store",
+       "action": "tag",
+       "input": {
+        "id": "<order_id>",
+        "add": [
+         "return"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "id": "a0.4.2n",
+     "type": "activity",
+     "label": "Note the customer's reason on the order",
+     "attributes": {
+      "reference": "4.3",
+      "action": "change_system",
+      "performed_by": "agent",
+      "approval": "owner",
+      "settings": {
+       "connector": "shopify",
+       "account": "store",
+       "action": "note",
+       "input": {
+        "order_id": "<order_id>",
+        "note": "Return asked for on <today>: <reason>"
+       }
+      }
+     }
+    },
+    {
+     "id": "a0.4.3",
+     "type": "activity",
+     "label": "Refund the customer in the store",
+     "attributes": {
+      "reference": "4.4",
+      "action": "by_hand",
+      "performed_by": "owner",
+      "approval": "",
+      "settings": {
+       "what": "Refund the order in your store's admin, once the goods are back.",
+       "save": true
+      }
+     }
+    },
+    {
+     "id": "a0.4.4",
+     "type": "activity",
+     "label": "Tell the team",
+     "attributes": {
+      "reference": "4.5",
+      "action": "message",
+      "performed_by": "agent",
+      "approval": "",
+      "settings": {
+       "connector": "slack",
+       "account": "team",
+       "action": "post",
+       "to": {
+        "ask": "Which Slack channel should the team's updates go to? Give its ID, such as C0123456789."
+       },
+       "text": "Order <name> is being returned."
+      }
+     }
+    },
+    {
+     "id": "x0.4",
+     "type": "end",
+     "label": "Return recorded",
+     "attributes": {}
+    },
+    {
+     "id": "r0.5",
+     "type": "routine",
+     "label": "Paying suppliers",
+     "attributes": {
+      "reference": "0.5",
+      "operation": "operations",
+      "basis": "intended",
+      "name": "pay-suppliers"
+     }
+    },
+    {
+     "id": "s0.5",
+     "type": "start",
+     "label": "A supplier's bill arrives",
+     "attributes": {}
+    },
+    {
+     "id": "a0.5.1",
+     "type": "activity",
+     "label": "Keep the bill",
+     "attributes": {
+      "reference": "5.1",
+      "action": "ask",
+      "performed_by": "agent",
+      "approval": "",
+      "settings": {
+       "fields": [
+        "supplier",
+        "reference",
+        "amount",
+        "due_date"
+       ],
+       "save": true,
+       "scope": "general",
+       "title": "Bill: <supplier> <reference>"
+      }
+     }
+    },
+    {
+     "id": "a0.5.2",
+     "type": "activity",
+     "label": "Decide to pay the bill",
+     "attributes": {
+      "reference": "5.2",
+      "action": "save_record",
+      "performed_by": "owner",
+      "approval": "owner",
+      "settings": {
+       "scope": "general",
+       "kind": "decision",
+       "title": "Pay <supplier> <reference>",
+       "fields": {
+        "question": "Pay this bill?",
+        "alternatives": [
+         "Pay it",
+         "Do not pay it"
+        ],
+        "decision": "<decision>",
+        "rationale": "<rationale>",
+        "decided_on": "<today>"
+       },
+       "link": "supports"
+      }
+     }
+    },
+    {
+     "id": "a0.5.3",
+     "type": "activity",
+     "label": "Pay the supplier from the bank",
+     "attributes": {
+      "reference": "5.3",
+      "action": "by_hand",
+      "performed_by": "owner",
+      "approval": "",
+      "settings": {
+       "what": "Pay the bill from the business's bank account.",
+       "save": true
+      }
+     }
+    },
+    {
+     "id": "a0.5.4",
+     "type": "activity",
+     "label": "Tell the team",
+     "attributes": {
+      "reference": "5.4",
+      "action": "message",
+      "performed_by": "agent",
+      "approval": "",
+      "settings": {
+       "connector": "slack",
+       "account": "team",
+       "action": "post",
+       "to": {
+        "ask": "Which Slack channel should the team's updates go to? Give its ID, such as C0123456789."
+       },
+       "text": "The bill from <supplier> is paid."
+      }
+     }
+    },
+    {
+     "id": "x0.5",
+     "type": "end",
+     "label": "Bill paid",
+     "attributes": {}
+    },
+    {
+     "id": "rule-hold",
+     "type": "rule",
+     "label": "More new orders than hold_over: stop and ask the owner before sending any",
+     "attributes": {
+      "reference": "R2.1",
+      "description": "Before any order is sent, the step's new orders are counted against hold_over. More than that stops the routine and asks the owner."
+     }
+    },
+    {
+     "id": "rule-window",
+     "type": "rule",
+     "label": "A return after return_window_days days: ask the owner before going on",
+     "attributes": {
+      "reference": "R4.1",
+      "description": "The days since the order was delivered are checked against return_window_days. More than that stops the routine and asks the owner."
+     }
+    },
+    {
+     "id": "rule-reorder",
+     "type": "rule",
+     "label": "Only a product at or below reorder_point is reordered",
+     "attributes": {
+      "reference": "R3.1",
+      "description": "Each product's stock is checked against reorder_point. Only a product at or below it goes on to the purchase order."
+     }
+    }
+   ],
+   "edges": [
+    {
+     "id": "e1",
+     "source": "s0.1",
+     "target": "r0.1",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e2",
+     "source": "a0.1.1",
+     "target": "r0.1",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e3",
+     "source": "s0.1",
+     "target": "a0.1.1",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e4",
+     "source": "a0.1.2",
+     "target": "r0.1",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e5",
+     "source": "a0.1.1",
+     "target": "a0.1.2",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e6",
+     "source": "a0.1.3",
+     "target": "r0.1",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e7",
+     "source": "a0.1.2",
+     "target": "a0.1.3",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e8",
+     "source": "a0.1.4",
+     "target": "r0.1",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e9",
+     "source": "a0.1.3",
+     "target": "a0.1.4",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e10",
+     "source": "a0.1.5",
+     "target": "r0.1",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e11",
+     "source": "a0.1.4",
+     "target": "a0.1.5",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e12",
+     "source": "a0.1.6",
+     "target": "r0.1",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e13",
+     "source": "a0.1.5",
+     "target": "a0.1.6",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e14",
+     "source": "a0.1.7",
+     "target": "r0.1",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e15",
+     "source": "a0.1.6",
+     "target": "a0.1.7",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e16",
+     "source": "x0.1",
+     "target": "r0.1",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e17",
+     "source": "a0.1.7",
+     "target": "x0.1",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e18",
+     "source": "s0.2",
+     "target": "r0.2",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e19",
+     "source": "a0.2.1",
+     "target": "r0.2",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e20",
+     "source": "s0.2",
+     "target": "a0.2.1",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e21",
+     "source": "a0.2.2",
+     "target": "r0.2",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e22",
+     "source": "a0.2.1",
+     "target": "a0.2.2",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e23",
+     "source": "a0.2.3",
+     "target": "r0.2",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e24",
+     "source": "a0.2.2",
+     "target": "a0.2.3",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e25",
+     "source": "a0.2.4",
+     "target": "r0.2",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e26",
+     "source": "a0.2.3",
+     "target": "a0.2.4",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e27",
+     "source": "x0.2",
+     "target": "r0.2",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e28",
+     "source": "a0.2.4",
+     "target": "x0.2",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e29",
+     "source": "s0.3",
+     "target": "r0.3",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e30",
+     "source": "a0.3.1",
+     "target": "r0.3",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e31",
+     "source": "s0.3",
+     "target": "a0.3.0",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e32",
+     "source": "a0.3.2",
+     "target": "r0.3",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e33",
+     "source": "a0.3.1",
+     "target": "a0.3.2",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e34",
+     "source": "a0.3.3",
+     "target": "r0.3",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e35",
+     "source": "a0.3.2",
+     "target": "a0.3.3",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e36",
+     "source": "a0.3.4",
+     "target": "r0.3",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e37",
+     "source": "a0.3.3",
+     "target": "a0.3.4",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e38",
+     "source": "x0.3",
+     "target": "r0.3",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e39",
+     "source": "a0.3.4",
+     "target": "x0.3",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e40",
+     "source": "s0.4",
+     "target": "r0.4",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e41",
+     "source": "a0.4.1",
+     "target": "r0.4",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e42",
+     "source": "s0.4",
+     "target": "a0.4.1",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e43",
+     "source": "a0.4.2",
+     "target": "r0.4",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e44",
+     "source": "a0.4.1",
+     "target": "a0.4.2",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e45",
+     "source": "a0.4.3",
+     "target": "r0.4",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e46",
+     "source": "a0.4.2",
+     "target": "a0.4.2n",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e47",
+     "source": "a0.4.4",
+     "target": "r0.4",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e48",
+     "source": "a0.4.3",
+     "target": "a0.4.4",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e49",
+     "source": "x0.4",
+     "target": "r0.4",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e50",
+     "source": "a0.4.4",
+     "target": "x0.4",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e51",
+     "source": "s0.5",
+     "target": "r0.5",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e52",
+     "source": "a0.5.1",
+     "target": "r0.5",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e53",
+     "source": "s0.5",
+     "target": "a0.5.1",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e54",
+     "source": "a0.5.2",
+     "target": "r0.5",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e55",
+     "source": "a0.5.1",
+     "target": "a0.5.2",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e56",
+     "source": "a0.5.3",
+     "target": "r0.5",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e57",
+     "source": "a0.5.2",
+     "target": "a0.5.3",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e58",
+     "source": "a0.5.4",
+     "target": "r0.5",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e59",
+     "source": "a0.5.3",
+     "target": "a0.5.4",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e60",
+     "source": "x0.5",
+     "target": "r0.5",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e61",
+     "source": "a0.5.4",
+     "target": "x0.5",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e62",
+     "source": "rule-hold",
+     "target": "r0.2",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e63",
+     "source": "rule-hold",
+     "target": "a0.2.1",
+     "type": "dependency",
+     "attributes": {}
+    },
+    {
+     "id": "e64",
+     "source": "rule-window",
+     "target": "r0.4",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e65",
+     "source": "rule-window",
+     "target": "a0.4.1",
+     "type": "dependency",
+     "attributes": {}
+    },
+    {
+     "id": "e66",
+     "source": "rule-reorder",
+     "target": "r0.3",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e67",
+     "source": "rule-reorder",
+     "target": "a0.3.1",
+     "type": "dependency",
+     "attributes": {}
+    },
+    {
+     "id": "e167",
+     "source": "a0.3.0",
+     "target": "r0.3",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e168",
+     "source": "a0.3.0",
+     "target": "a0.3.1",
+     "type": "flow",
+     "attributes": {}
+    },
+    {
+     "id": "e169",
+     "source": "a0.4.2n",
+     "target": "r0.4",
+     "type": "part_of",
+     "attributes": {}
+    },
+    {
+     "id": "e170",
+     "source": "a0.4.2n",
+     "target": "a0.4.3",
+     "type": "flow",
+     "attributes": {}
+    }
+   ]
+  }
+ }
+}

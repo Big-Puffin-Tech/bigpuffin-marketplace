@@ -5,13 +5,17 @@
   },
   "metadata": {
     "description": "Big Puffin's plugins for small and medium-sized businesses: the Big Puffin knowledge base each business keeps in its own Supabase project, its organisational knowledge base (OKB), and the agents that work in it.",
-    "version": "3.1.4"
+    "version": "3.0.0"
+  },
+  "renames": {
+    "okb": "knowledge-base",
+    "bigpuffin": "assistant"
   },
   "plugins": [
     {
       "name": "assistant",
       "displayName": "Big Puffin Assistant",
-      "description": "Big Puffin's assistant, every member of staff's agent for their business's Big Puffin knowledge base, the organisational knowledge base (OKB), with the Dashboard button, which asks what is outstanding, and the plugins skill, which updates the business's plugins on the computer. Big Puffin's connector serves the skills every business gets.",
+      "description": "Big Puffin's assistant, the one agent of every person in a business, its owner and administrators included, for their business's Big Puffin knowledge base, the organisational knowledge base (OKB), with the Dashboard button, which asks what is outstanding, the setup skill, which sets Big Puffin up, the update skill, which applies Big Puffin's signed upgrades, and the plugins skill, which updates the business's plugins on the computer. Big Puffin's connector serves the skills every business gets.",
       "source": "./plugins/assistant"
     },
     {
@@ -21,19 +25,15 @@
       "source": "./plugins/knowledge-base"
     },
     {
-      "name": "business-analyst",
-      "displayName": "Big Puffin Business Analyst",
-      "description": "Big Puffin's business analyst, the agent of a business's owner and administrators. It sets up Big Puffin for the business: its Big Puffin knowledge base, the organisational knowledge base (OKB), in its own Supabase project. Then it keeps the business's scopes, staff and grants, with the skills Big Puffin's connector serves.",
-      "source": "./plugins/business-analyst"
+      "name": "whatsapp",
+      "displayName": "Big Puffin WhatsApp",
+      "description": "Big Puffin's WhatsApp plugin. It reads your WhatsApp messages and saves the chats you choose in your private scope in Big Puffin, so Claude finds them through Big Puffin's file search. It links as a device by a code you type on your phone, and never sends a message, a reply, a reaction or a read receipt, because Meta bans numbers that send automated messages. The protocol's own delivery acknowledgements and an 'unavailable' presence remain.",
+      "source": "./plugins/whatsapp"
     },
     {
       "name": "animator",
       "description": "Turns a recipe request into an animated, narrated recipe video you can cook along to: an original whole-food recipe for your number of servings, drawn as SVG scenes, checked, narrated with AssemblyAI and rendered to MP4, with a printable recipe card.",
       "source": "./plugins/animator"
     }
-  ],
-  "renames": {
-    "okb": "knowledge-base",
-    "bigpuffin": "assistant"
-  }
+  ]
 }

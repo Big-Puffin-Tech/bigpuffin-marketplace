@@ -1,4 +1,4 @@
-// Keeps each Claude in Chrome tab's last seen address for the assistant and the business analyst. Runs after each
+// Keeps each Claude in Chrome tab's last seen address for the assistant. Runs after each
 // Claude in Chrome tool, as Claude Code's PostToolUse hooks receive it on stdin. The result's tool_response holds a Tab
 // Context block:
 //   Tab Context:

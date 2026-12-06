@@ -1,0 +1,148 @@
+<style>
+.ms { display: grid; gap: 12px; padding: 6px 0 12px; font-size: 14px; line-height: 1.45; color: var(--brand-ink); min-width: 0; }
+.ms * { box-sizing: border-box; }
+.ms button, .ms input, .ms textarea { font: inherit; }
+.ms-lead { margin: 0; }
+.ms form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 10px; }
+.ms label { display: grid; gap: 3px; font-size: 12px; color: var(--brand-muted, var(--brand-ink)); }
+.ms input, .ms textarea { padding: 5px 8px; border: 1px solid var(--brand-rule); border-radius: 0; background: transparent; color: var(--brand-ink); min-width: 0; }
+.ms .ms-wide { grid-column: 1 / -1; }
+.ms-status { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--brand-rule); }
+.ms-status strong { font-size: 15px; }
+.ms-switch { display: flex; align-items: center; gap: 10px; }
+.ms-toggle { position: relative; width: 40px; height: 22px; border: 1px solid var(--brand-rule); border-radius: 0; background: transparent; cursor: pointer; padding: 0; flex: none; }
+.ms-toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: var(--brand-rule); transition: left .15s; }
+.ms-toggle[aria-checked="true"] { background: var(--brand-accent, var(--brand-ink)); border-color: var(--brand-accent, var(--brand-ink)); }
+.ms-toggle[aria-checked="true"]::after { left: 20px; background: var(--brand-paper, #fff); }
+.ms-toggle:disabled { opacity: .6; cursor: default; }
+#ms-said:empty, #ms-watch-said:empty { display: none; }
+#ms-said, #ms-watch-said { margin: 0; }
+</style>
+<section class="ms">
+  <div class="bp-head" data-brand-logo><h2>Mailbox</h2></div>
+  <p class="ms-lead bp-sub">Big Puffin reads and sends from a mailbox with its own IMAP and SMTP servers. Type its password here, not in the chat: it goes into your business's own Vault, and Claude never sees it.</p>
+  <div class="ms-status" id="ms-status" hidden>
+    <div><strong id="ms-status-name"></strong> <span class="bp-sub" id="ms-status-address"></span></div>
+    <div class="ms-switch">
+      <button class="ms-toggle" id="ms-watch" type="button" role="switch" aria-checked="false" aria-labelledby="ms-watch-label"></button>
+      <span id="ms-watch-label">Keep this mailbox current</span>
+    </div>
+    <p class="bp-sub" id="ms-watch-said" aria-live="polite"></p>
+    <div><button class="bp-btn" id="ms-edit" type="button">Edit settings</button></div>
+  </div>
+  <form id="ms-form" autocomplete="off">
+    <label>Name<input id="ms-name" required pattern="[a-z0-9][a-z0-9_\-]{0,39}" title="Lowercase letters, digits, _ and -" autocapitalize="off" spellcheck="false" placeholder="work"></label>
+    <label>Username<input id="ms-username" required autocapitalize="off" spellcheck="false" placeholder="you@example.com"></label>
+    <label>From address<input id="ms-address" type="email" autocapitalize="off" spellcheck="false" placeholder="The username, if left empty"></label>
+    <label>Password<input id="ms-password" type="password" autocomplete="new-password" spellcheck="false" required></label>
+    <label>IMAP host<input id="ms-host" required autocapitalize="off" spellcheck="false" placeholder="imap.example.com"></label>
+    <label>IMAP port<input id="ms-port" inputmode="numeric" required value="993"></label>
+    <label>SMTP host<input id="ms-smtp-host" autocapitalize="off" spellcheck="false" placeholder="Empty for a mailbox that only drafts"></label>
+    <label>SMTP port<input id="ms-smtp-port" inputmode="numeric" value="465"></label>
+    <label class="ms-wide">Signature<textarea id="ms-signature" rows="3" maxlength="2000"></textarea></label>
+    <div class="ms-wide"><button class="bp-btn main" id="ms-save" type="submit">Save</button></div>
+  </form>
+  <p id="ms-said" aria-live="polite"></p>
+</section>
+<script>
+// The mail setup card: an administrator types a mailbox's settings and password, and Save calls mail_setup_save, which
+// asks the business's okb-mail to sign in to the IMAP server, and to the SMTP server when one is given, and saves the
+// mailbox only if that works. The card shows connected, or what went wrong. The reading server is filled in from the
+// domain of the address typed, for the providers below, and the sending server from the reading server, as long as no
+// host was typed. A mailbox already saved opens on its status, with the form behind Edit settings, and the Keep this
+// mailbox current switch calls mail_watch_set. Both send the pass show_mail_setup gave the card in its result's _meta,
+// which the model never sees. The password never goes to Claude. The shell gives callTool and onNotice, and the kit esc
+// and textOf.
+var READING = {
+  "icloud.com": "imap.mail.me.com", "me.com": "imap.mail.me.com", "mac.com": "imap.mail.me.com", "yahoo.com": "imap.mail.yahoo.com",
+  "aol.com": "imap.aol.com", "gmx.com": "imap.gmx.com", "gmx.net": "imap.gmx.net", "gmx.de": "imap.gmx.net", "mail.com": "imap.mail.com",
+  "web.de": "imap.web.de", "zoho.com": "imap.zoho.com", "zoho.eu": "imap.zoho.eu", "fastmail.com": "imap.fastmail.com",
+  "yandex.com": "imap.yandex.com", "startmail.com": "imap.startmail.com",
+};
+// Each provider's sending server and port, by its reading server.
+var SENDING = {
+  "imap.mail.me.com": ["smtp.mail.me.com", 587], "imap.mail.yahoo.com": ["smtp.mail.yahoo.com", 465], "imap.aol.com": ["smtp.aol.com", 465],
+  "imap.gmx.com": ["mail.gmx.com", 587], "imap.gmx.net": ["mail.gmx.net", 587], "imap.mail.com": ["smtp.mail.com", 587],
+  "imap.web.de": ["smtp.web.de", 587], "imap.zoho.com": ["smtp.zoho.com", 465], "imap.zoho.eu": ["smtp.zoho.eu", 465],
+  "imap.fastmail.com": ["smtp.fastmail.com", 465], "imap.yandex.com": ["smtp.yandex.com", 465],
+  "imap.startmail.com": ["smtp.startmail.com", 465], "mail.privateemail.com": ["mail.privateemail.com", 465],
+};
+var SAVED = "", PASS = "", ADDRESS = "", WATCH = false;
+var typed = { "ms-host": false, "ms-smtp-host": false, "ms-smtp-port": false };
+function $(id) { return document.getElementById(id); }
+function fill(id, v) { if (v != null && v !== "") $(id).value = String(v); }
+function say(text, refused) { var p = $("ms-said"); p.className = refused ? "bp-refused" : "bp-sub"; p.textContent = text; }
+function provide() {
+  var address = ($("ms-address").value.trim() || $("ms-username").value.trim()).toLowerCase();
+  var reading = READING[address.split("@")[1] || ""];
+  if (reading && !typed["ms-host"]) $("ms-host").value = reading;
+  var sending = SENDING[$("ms-host").value.trim().toLowerCase()];
+  if (!sending) return;
+  if (!typed["ms-smtp-host"]) $("ms-smtp-host").value = sending[0];
+  if (!typed["ms-smtp-port"]) $("ms-smtp-port").value = String(sending[1]);
+}
+Object.keys(typed).forEach(function (id) { $(id).addEventListener("input", function () { typed[id] = true; }); });
+["ms-username", "ms-address", "ms-host"].forEach(function (id) { $(id).addEventListener("input", provide); });
+function showStatus() {
+  $("ms-status").hidden = false;
+  $("ms-status-name").textContent = SAVED;
+  $("ms-status-address").textContent = ADDRESS;
+  $("ms-watch").setAttribute("aria-checked", WATCH ? "true" : "false");
+}
+$("ms-form").addEventListener("submit", function (e) {
+  e.preventDefault();
+  var port = Number($("ms-port").value.trim()), smtpPort = Number($("ms-smtp-port").value.trim() || "465");
+  var args = {
+    name: $("ms-name").value.trim().toLowerCase(), host: $("ms-host").value.trim(), port: isFinite(port) ? port : 0,
+    username: $("ms-username").value.trim(), password: $("ms-password").value,
+  };
+  if ($("ms-address").value.trim()) args.address = $("ms-address").value.trim();
+  if ($("ms-smtp-host").value.trim()) { args.smtp_host = $("ms-smtp-host").value.trim(); args.smtp_port = isFinite(smtpPort) ? smtpPort : 0; }
+  if ($("ms-signature").value.trim()) args.signature = $("ms-signature").value;
+  if (PASS) args.pass = PASS;
+  $("ms-save").disabled = true;
+  say("Signing in to the mailbox…", false);
+  callTool("mail_setup_save", args, "save").then(function (r) {
+    $("ms-password").value = "";
+    if (r && !r.isError) {
+      SAVED = args.name; ADDRESS = args.address || args.username; WATCH = false;
+      showStatus(); $("ms-form").hidden = true; $("ms-edit").hidden = false;
+      say("Connected. Tell Claude the mailbox is set up.", false);
+    } else say("Not saved: " + (textOf(r) || "Big Puffin's connector gave nothing back."), true);
+  }, function (err) { $("ms-password").value = ""; say("Not saved: " + (err && err.message || err), true); })
+    .then(function () { $("ms-save").disabled = false; });
+});
+$("ms-edit").addEventListener("click", function () { $("ms-form").hidden = false; $("ms-edit").hidden = true; $("ms-password").focus(); });
+$("ms-watch").addEventListener("click", function () {
+  var btn = $("ms-watch"), on = !WATCH, p = $("ms-watch-said");
+  btn.disabled = true;
+  p.className = "bp-sub"; p.textContent = on ? "Turning it on…" : "Turning it off…";
+  var args = { name: SAVED, on: on };
+  if (PASS) args.pass = PASS;
+  callTool("mail_watch_set", args, "watch").then(function (r) {
+    if (r && !r.isError) {
+      WATCH = on; showStatus();
+      p.textContent = on ? "Big Puffin keeps this mailbox current. Its first copy comes within 5 minutes." : "Big Puffin no longer copies this mailbox. Its copies stay.";
+    } else { p.className = "bp-refused"; p.textContent = "Not changed: " + (textOf(r) || "Big Puffin's connector gave nothing back."); }
+  }, function (err) { p.className = "bp-refused"; p.textContent = "Not changed: " + (err && err.message || err); })
+    .then(function () { btn.disabled = false; });
+});
+var begun = false;
+onNotice["ui/notifications/tool-result"] = function (p) {
+  if (begun) return;
+  begun = true;
+  if (p.isError) { $("ms-form").hidden = true; say(textOf(p), true); return; }
+  PASS = (p._meta && typeof p._meta.pass === "string") ? p._meta.pass : "";
+  var given = p.structuredContent || {};
+  fill("ms-name", given.name); fill("ms-port", given.port); fill("ms-username", given.username);
+  fill("ms-address", given.address); fill("ms-signature", given.signature);
+  // A mailbox already set up: its saved servers, which okb-mail read from its row, not from the model.
+  if (given.saved) {
+    SAVED = given.name || ""; ADDRESS = given.address || given.username || ""; WATCH = given.watch === true;
+    showStatus(); $("ms-form").hidden = true;
+    fill("ms-host", given.saved.host); typed["ms-host"] = true;
+    if (given.saved.smtp_host) { fill("ms-smtp-host", given.saved.smtp_host); fill("ms-smtp-port", given.saved.smtp_port); typed["ms-smtp-host"] = typed["ms-smtp-port"] = true; }
+  }
+  provide();
+};
+</script>

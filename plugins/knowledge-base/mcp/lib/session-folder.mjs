@@ -150,11 +150,10 @@ export function ownEmail(configDir = configFolder()) {
   } catch { return null; }
 }
 
-/** The agent a folder's name points to: the business analyst, the administrators' agent, for a folder named for an administrator. */
-export const agentByName = folder => {
-  const name = folder.split(/[\\/]/).filter(Boolean).pop()?.toLowerCase() ?? "";
-  return name.includes("admin") ? "business-analyst:business-analyst" : "assistant:assistant";
-};
+/** The agent every Big Puffin folder works with, the owner's and an administrator's included: the assistant. */
+export const SETUP_AGENT = "assistant:assistant";
+// The assistant's old names, which a folder set up before may still hold. A folder connected again gets the assistant.
+const OLD_AGENTS = ["business-analyst:business-analyst", "bigpuffin:database-operator"];
 
 /**
  * The actor skill's command that connects the folder again, for this computer's system, with each value found filled
@@ -172,9 +171,10 @@ export function reconnectCommand(folder, { setting = null, earlier, configDir, p
   const fromEarlier = plainEmail(earlier?.email);
   const email = fromEarlier ?? own;
   const emailFrom = !email ? null : fromEarlier ? "the folder's earlier sessions" : "the knowledge-base plugin's settings";
-  const named = [setting, earlier?.agent].find(a => typeof a === "string" && AGENT_NAME.test(a));
-  const agent = named ?? agentByName(folder);
-  const agentFrom = named === setting && setting ? "the folder's agent setting" : named ? "the folder's earlier sessions" : "the folder's name";
+  const found = [setting, earlier?.agent].find(a => typeof a === "string" && AGENT_NAME.test(a));
+  const named = OLD_AGENTS.includes(found) ? null : found;
+  const agent = named ?? SETUP_AGENT;
+  const agentFrom = named === setting && setting ? "the folder's agent setting" : named ? "the folder's earlier sessions" : "Big Puffin's one agent";
   const q = shellQuote(platform);
   const options = `--email ${q(email)} --agent ${q(agent)}`;
   const command = !email ? null : platform === "win32"
