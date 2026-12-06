@@ -11,7 +11,7 @@
 // The hook reads OKB only with a saved access token that has more than five minutes left, so it never renews the
 // sign-in: bigpuffin sync, the knowledge-base server and the hook would otherwise race for the one refresh token.
 import { spawn as nodeSpawn } from "node:child_process";
-import { closeSync, existsSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,14 +64,16 @@ export const noteLines = text => String(text).split(/\r?\n/).map(line => line.re
 
 /**
  * The newest release in the Plugins scope that is newer than the copy's RELEASE, whose MANIFEST carries Big Puffin's
- * signature, and whose plugin.json files match it, as { name, notes }, or null. A release with no signature, or one
+ * signature, and whose plugin.json files match it, as { name, first, notes }, or null. A copy with no RELEASE holds no
+ * release, and first is then true. A release with no signature, or one
  * that does not verify, is passed over, and its notes are never read. notes holds { release, lines } for each release
- * newer than the copy, up to that one, newest first, whose NOTES.md is listed in its MANIFEST and matches it. The reads
+ * newer than the copy, up to that one, newest first, or for the newest alone when first is true, whose NOTES.md is listed in its MANIFEST and matches it. The reads
  * from OKB stop after waitMs. Null when the copy, OKB or a read fails, or after waitMs.
  */
 export async function newerRelease(copy, access, waitMs = 3000) {
+  // A copy with no RELEASE, or no copy at all, holds no release: every release is newer.
   let held;
-  try { held = readFileSync(join(copy, "RELEASE"), "utf8").trim(); } catch { return null; }
+  try { held = readFileSync(join(copy, "RELEASE"), "utf8").trim(); } catch (err) { if (err.code !== "ENOENT") return null; held = ""; }
   const look = (async () => {
     const listed = await listReleases(access);
     if (!listed.ok) return null;
@@ -94,7 +96,9 @@ export async function newerRelease(copy, access, waitMs = 3000) {
     if (found.some(f => f === null)) return null;
     const newest = found.find(f => f.ok);
     if (!newest) return null;
-    return { name: newest.name, notes: found.filter(f => f.name <= newest.name && f.lines?.length).map(f => ({ release: f.name, lines: f.lines })) };
+    // With no copy, the person is told the newest release's notes alone.
+    const told = found.filter(f => (held ? f.name <= newest.name : f.name === newest.name) && f.lines?.length);
+    return { name: newest.name, first: !held, notes: told.map(f => ({ release: f.name, lines: f.lines })) };
   })().catch(() => null);
   let timer;
   const late = new Promise(done => { timer = setTimeout(() => done(null), waitMs); });
@@ -121,6 +125,7 @@ const CLAIMING_FOR = 10_000;
  */
 export function startSync({ copy, ref, email, spawn = nodeSpawn, home = homedir(), command = OKB_COMMAND }) {
   const { lock, log } = syncFiles(copy);
+  try { mkdirSync(dirname(lock), { recursive: true }); } catch { return null; }
   for (let tries = 0; tries < 2; tries++) {
     try {
       writeFileSync(lock, "", { flag: "wx" });
@@ -169,6 +174,15 @@ export function endedLines(run) {
   return [`Your Big Puffin plugins are updated to release ${run?.release}.${shown.length ? " It brings:" : ""}`, ...shown, "Start a new Code session to use them."];
 }
 
+/** The release a failed run stopped on, or, when it stopped before it picked one, its start as a release name's time. */
+export function stoppedAt(run) {
+  const release = String(run?.release ?? "");
+  if (release && release !== String(run?.from ?? "")) return release;
+  const started = Date.parse(run?.started ?? "");
+  const stamp = Number.isFinite(started) ? new Date(started).toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15) : "";
+  return stamp > release ? stamp : release;
+}
+
 /**
  * What the hooks tell the person about their plugins, as { lines, notes, sync }. When the Plugins scope holds a release
  * newer than the copy, it starts bigpuffin sync in the background, and says the update is installing, with the notes of each
@@ -180,13 +194,15 @@ export async function updateLines({ copy, ref, email, waitMs = 3000, release = n
   const last = lastRun(copy);
   const failed = last?.code === 1 ? last : null;
   const stopped = failed && failure ? [`The last update of your Big Puffin plugins stopped: ${failed.last || "it gave no reason"}`] : [];
-  const signedIn = existsSync(join(copy, "RELEASE")) ? access(ref, email) : null;
+  const signedIn = access(ref, email);
   const newer = signedIn ? await release(copy, signedIn, waitMs) : null;
   if (!newer) return { lines: stopped.length ? [...stopped, ...runLines()] : [], notes: [], sync: null };
   const notes = newer.notes ?? [];
-  const found = `A newer release of your Big Puffin plugins is in OKB, ${newer.name}.`;
-  // A failed run is tried again only for a release newer than its own.
-  const retry = !failed || newer.name > String(failed.release ?? "");
+  const found = newer.first ? `This computer has none of your Big Puffin plugins' releases yet. The newest is ${newer.name}.`
+    : `A newer release of your Big Puffin plugins is in OKB, ${newer.name}.`;
+  // A failed run is tried again only for a release newer than its own. A run that stopped before it picked one, as on a
+  // computer with no git, saw every release named before it started, so only a release named later starts another.
+  const retry = !failed || newer.name > stoppedAt(failed);
   const sync = retry ? startSync({ copy, ref, email, spawn, home }) : null;
   if (!sync) return { lines: [found, ...stopped, ...runLines()], notes: notes.flatMap(n => n.lines), sync };
   const shown = shownNotes(notes);

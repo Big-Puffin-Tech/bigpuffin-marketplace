@@ -30,6 +30,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { accountEmail } from "../mcp/lib/session.mjs";
+import { findBusiness, businessSlug } from "../mcp/lib/business.mjs";
 import { readActor } from "../mcp/lib/actor-file.mjs";
 import { nodeMismatch } from "./node-version.mjs";
 import { osMismatch } from "./os-version.mjs";
@@ -43,8 +44,8 @@ export { DEFAULT_AGENT, DEFAULT_FOLDER, MARKETPLACE_NAME, OWNER_AGENT, SETUP_FOL
 /** What the owner types in a session on their folder to start setup. */
 export const OWNER_PHRASE = "Set up Big Puffin";
 
-export const SETUP_USAGE = `Usage: node bigpuffin.mjs setup [--folder <folder>] --email <email> [--url <project URL> --key <publishable key>] [--agent <plugin>:<agent>] [--new-password]
-       node bigpuffin.mjs setup [--folder <folder>] --email <email> --url <project URL> --key <publishable key> --join [--agent <plugin>:<agent>]
+export const SETUP_USAGE = `Usage: node bigpuffin.mjs setup [--folder <folder>] --email <email> [--business <short name> | --url <project URL> --key <publishable key>] [--agent <plugin>:<agent>] [--new-password]
+       node bigpuffin.mjs setup [--folder <folder>] --email <email> (--business <short name> | --url <project URL> --key <publishable key>) --join [--agent <plugin>:<agent>]
        node bigpuffin.mjs setup --owner --folder <folder>
        node bigpuffin.mjs setup --owner [--folder <folder>] --folder-only
 
@@ -53,8 +54,9 @@ names another, where you put files for your agent and your agent keeps its work,
 from the ${MARKETPLACE_NAME} marketplace, and the person's sign-in as --email. A session opened on the
 folder then works as that person. Last, it runs bigpuffin sync in the folder, which installs the business's own
 release of its plugins from OKB's Plugins scope in place of the public copy. --url and --key give the project's address and publishable key,
-from the Supabase dashboard's Connect button; without them the sign-in asks. --new-password replaces
-the first password.
+from the Supabase dashboard's Connect button; without them the sign-in asks. --business gives your business's short name instead,
+the last part of its Big Puffin address, https://mcp.bigpuffin.dev/<short name>, and setup reads the project's address
+and publishable key from Big Puffin's connector. --new-password replaces the first password.
 
 --join is for a person their administrator added with a one-time invitation code. The sign-in asks for the code
 and a password you choose, twice, and needs --url and --key.
@@ -69,7 +71,7 @@ Supabase project, and makes the settings of Big Puffin's connector. Run it again
 The owner's folder works with the assistant, as every folder does. It does the owner's administrator work, such as
 setup, staff, grants and approvals, as well as routines and records.`;
 
-const VALUED = ["--email", "--folder", "--agent", "--url", "--key"];
+const VALUED = ["--email", "--folder", "--agent", "--url", "--key", "--business"];
 
 /** The command line's options. */
 export function parseSetup(argv) {
@@ -87,7 +89,7 @@ export function parseSetup(argv) {
   }
   if (out.folderOnly && !out.owner) throw new Error("--folder-only goes with --owner.");
   if (out.owner) {
-    const other = ["email", "url", "key", "agent"].filter(name => out[name] !== undefined).map(name => `--${name}`);
+    const other = ["email", "url", "key", "agent", "business"].filter(name => out[name] !== undefined).map(name => `--${name}`);
     if (out.newPassword) other.push("--new-password");
     if (out.join) other.push("--join");
     if (other.length) throw new Error(`--owner takes only --folder, since there is no project to sign in to yet: leave out ${other.join(", ")}.`);
@@ -99,7 +101,12 @@ export function parseSetup(argv) {
   if (!accountEmail(out.email)) throw new Error(`${out.email} is not an email address.`);
   out.email = accountEmail(out.email);
   if ((out.url === undefined) !== (out.key === undefined)) throw new Error("--url and --key go together.");
-  if (out.join && out.url === undefined) throw new Error("--join needs --url and --key, the project's address and publishable key.");
+  if (out.business !== undefined) {
+    if (out.url !== undefined) throw new Error("--business finds the project's address and publishable key, so leave out --url and --key.");
+    if (!businessSlug(out.business)) throw new Error(`${out.business} is not a business's short name. It is the last part of your business's Big Puffin address, https://mcp.bigpuffin.dev/<short name>.`);
+    out.business = businessSlug(out.business);
+  }
+  if (out.join && out.url === undefined && out.business === undefined) throw new Error("--join needs --business, or --url and --key, the project's address and publishable key.");
   if (out.join && out.newPassword) throw new Error("--join and --new-password do not go together: with --join you choose your password.");
   out.agent ??= DEFAULT_AGENT;
   return out;
@@ -150,6 +157,15 @@ export function setup(argv, { home = homedir(), cwd = process.cwd(), signInArgs,
   catch (err) { fail(`${err.message}\n${SETUP_USAGE}`); return 2; }
   const mismatch = nodeMismatch() ?? osMismatch(process.platform, undefined, { owner: o.owner });
   if (mismatch) { fail(mismatch); return 1; }
+  // --business reads the project's address and publishable key from Big Puffin's connector first, so the person gives only
+  // their email and the business's short name.
+  if (o.business !== undefined) {
+    return findBusiness(o.business).then(business => {
+      say(`Found ${business.name} on Big Puffin, at ${business.url}.`);
+      return setup(argv.filter((w, i) => w !== "--business" && argv[i - 1] !== "--business").concat(["--url", business.url, "--key", business.key]),
+        { home, cwd, signInArgs, signInPath, syncArgs, marketplace, say, fail });
+    }, err => { fail(err.message); return 1; });
+  }
   try {
     const agents = marketplaceAgents(marketplace);
     if (!agents.includes(o.agent)) throw new StepFailed(`${o.agent} is not an agent in the ${MARKETPLACE_NAME} marketplace. Its agents are: ${agents.join(", ")}.`);

@@ -40,7 +40,7 @@ export const SYSTEM_TOOL = {
   description: "Call one of Big Puffin's system connectors, shopify, mintsoft, vls, farfill or slack, in one of the business's connected accounts, as the signed-in person, through Big Puffin's connector. " +
     "Give connector, account, action and the action's own inputs as input, each value from the routine in force, through the workflow plugin's section. " +
     "A read runs as it is. A write runs here only as its preview, with preview true, record_id and idempotency_key: it gives the payload and sends the system nothing that changes it. " +
-    "To make the write, show it with the Big Puffin connector's show_approval as { call: { function: \"system\", args } }, args as here without preview; the card's Yes runs it once. " +
+    "To make the write, show it with the Big Puffin connector's show_approval as { call: { function: \"system\", args } }, args as here without preview; pressing Yes on the card runs it once. " +
     "When another person must approve it, the Big Puffin connector's request_approval sends it to them in Slack; once they approve, call this with the same args and approval_id, and no preview, to make it once. " +
     "An account no administrator has connected is refused: the connector setup card, show_connector_setup, is where an administrator connects one. " +
     "Slack's search searches every Slack workspace the person has connected their own Slack account in, and names the rest in not_connected: they connect theirs on Big Puffin's connector's Slack card, show_slack_connect. Never ask for a key or a token in the chat.",

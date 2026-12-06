@@ -21,7 +21,7 @@
 import { chooseConnection } from "./lib/choose.mjs";
 import { launchPlan, setting } from "./lib/launch.mjs";
 import { accountEmail } from "./lib/session.mjs";
-import { sessionFolderStatus } from "./lib/session-folder.mjs";
+import { sessionFolderStatus, businessSignInCommand } from "./lib/session-folder.mjs";
 import { createTools as databaseTools, TOOLS as DATABASE_TOOLS } from "./lib/tools.mjs";
 import { createTools as pageTools } from "./lib/pages.mjs";
 import { createCodeTool } from "./lib/code.mjs";
@@ -31,7 +31,7 @@ const SERVER = { name: "kb", version: "0.1.0" };
 const DEFAULT_PROTOCOL = "2025-06-18";
 // Every OKB function is in the okb schema, the one schema a client's project exposes.
 export const SCHEMA = "okb";
-const IDLE_NOTICE = "No one is signed in for this folder, so the knowledge-base plugin serves only its page tools, run_code and check_plugins. The person signs in with bigpuffin sign-in --folder, as the actor skill describes. A folder never signed in whose agent is assistant:assistant, or its old name business-analyst:business-analyst, is the owner's setup folder: it runs assistant:setup, and needs no sign-in first, as the actor skill's \"The owner's setup folder\" says.";
+const IDLE_NOTICE = "No one is signed in for this folder, so the knowledge-base plugin serves only its page tools, run_code and check_plugins. The person signs in with bigpuffin sign-in --folder, as the actor skill describes. A folder never signed in whose agent is assistant:assistant, or its old name business-analyst:business-analyst, is the owner's setup folder: it runs assistant:setup, and needs no sign-in first, as the actor skill's \"The owner's setup folder\" says. A person whose business already uses Big Puffin, or who says \"Sign me in to Big Puffin\", never runs setup: check_plugins with their email, the business's short name and, for a new person with an invitation code, invited, gives the one command that signs them in, as the actor skill's \"Sign in to a business already set up\" says.";
 
 let env, plan;
 try { env = chooseConnection(); plan = launchPlan(env); }
@@ -74,7 +74,8 @@ async function callTool(name, args) {
   if (database) return database.callTool(name, args ?? {});
   if (name === "check_plugins") {
     const folder = sessionFolderStatus(sessionFolder, { agentFolders });
-    return { content: [{ type: "text", text: JSON.stringify({ ok: false, problem: IDLE_NOTICE, ...(folder ? { sessionFolder: folder } : {}) }, null, 2) }] };
+    const signIn = args?.email !== undefined || args?.business !== undefined ? { signIn: businessSignInCommand(folder, { email: args.email, business: args.business, invited: args.invited === true }) } : {};
+    return { content: [{ type: "text", text: JSON.stringify({ ok: false, problem: IDLE_NOTICE, ...(folder ? { sessionFolder: folder } : {}), ...signIn }, null, 2) }] };
   }
   return { content: [{ type: "text", text: JSON.stringify({ ok: false, problem: `${IDLE_NOTICE} ${name} needs a signed-in person.` }, null, 2) }] };
 }

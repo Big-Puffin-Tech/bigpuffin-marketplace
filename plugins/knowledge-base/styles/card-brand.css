@@ -21,6 +21,40 @@ h1, h2, h3 { font-family: var(--brand-heading-font); font-weight: 400; }
 [data-brand-logo] > .bp-mark { margin: 0; }
 section[data-brand-logo] > .bp-mark { margin: 0 0 2px; }
 
+/* The mark moves as the website's hero does (brand/bigpuffin/bp.css, .xh .hp and @keyframes asm). When the card opens,
+   its nine facets fly in from the hero's offsets, in the SVG's own units, over the hero's 1.7 seconds and easing, with
+   its 300ms to 1180ms stagger. While the card shows something marked bp-loading, the facets fly in, hold and scatter
+   again in a loop of 3.5 seconds, as the website's chat does while it waits. When loading ends, they fly in once more
+   and the mark stays whole. On hover, each facet drifts a little along its own offset, as the hero's facets follow the
+   pointer by their depth. */
+.bp-mark { overflow: visible; }
+.bp-mark polygon { transform-box: fill-box; transform-origin: center; transition: transform .45s cubic-bezier(.2, .8, .2, 1);
+  animation: bp-mark-asm 1.7s cubic-bezier(.2, .8, .2, 1) backwards; }
+.bp-mark .f0 { --from: translate(-404px, -163.5px) rotate(-24deg) scale(.8); --drift: translate(-24px, -10px); animation-delay: .30s; }
+.bp-mark .f1 { --from: translate(56px, -17px) rotate(18deg) scale(.8); --drift: translate(10px, -14px); animation-delay: .41s; }
+.bp-mark .f2 { --from: translate(-284px, 321px) rotate(30deg) scale(.55); --drift: translate(-17px, 19px); animation-delay: .52s; }
+.bp-mark .f3 { --from: translate(120px, 274px) rotate(-40deg) scale(1.4); --drift: translate(7px, 16px); animation-delay: .63s; }
+.bp-mark .f4 { --from: translate(-563.5px, 168px) rotate(15deg) scale(1.2); --drift: translate(-34px, 10px); animation-delay: .74s; }
+.bp-mark .f5 { --from: translate(-353.5px, -138.5px) rotate(50deg) scale(.8); --drift: translate(30px, -8px); animation-delay: .85s; }
+.bp-mark .f6 { --from: translate(349px, 112.5px) rotate(-12deg) scale(.5); --drift: translate(21px, 7px); animation-delay: .96s; }
+.bp-mark .f7 { --from: translate(-129px, 47.5px) rotate(8deg) scale(.65); --drift: translate(-8px, 3px); animation-delay: 1.07s; }
+.bp-mark .f8 { --from: translate(-107.5px, -217.5px) rotate(33deg) scale(.4); --drift: translate(-6px, -13px); animation-delay: 1.18s; }
+.bp-mark:hover polygon { transform: var(--drift); }
+body:has(.bp-loading) .bp-mark polygon { animation-name: bp-mark-loop; animation-duration: 3.5s; animation-timing-function: linear;
+  animation-iteration-count: infinite; animation-fill-mode: both; }
+@keyframes bp-mark-asm { from { transform: var(--from); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes bp-mark-loop {
+  0% { transform: var(--from); opacity: 0; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+  48.6% { transform: none; opacity: 1; }
+  82.9% { transform: none; opacity: 1; animation-timing-function: cubic-bezier(.6, 0, .8, .2); }
+  100% { transform: var(--from); opacity: 0; }
+}
+/* With reduced motion, the mark is whole and still. */
+@media (prefers-reduced-motion: reduce) {
+  .bp-mark polygon, body:has(.bp-loading) .bp-mark polygon { animation: none; transition: none; }
+  .bp-mark:hover polygon { transform: none; }
+}
+
 /* The kit's parts, which any card's page may use. */
 .bp-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
 .bp-head h2 { margin: 0; font: 400 22px/1.2 var(--brand-heading-font); letter-spacing: -.01em; flex: 1 1 240px; overflow-wrap: anywhere; color: var(--brand-ink); }

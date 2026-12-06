@@ -43,7 +43,7 @@
     <button class="rc-btn main" id="rc-find" type="submit">Find</button>
   </form>
   <div class="rc-panel" id="rc-panel" hidden></div>
-  <div id="rc-body"><p class="rc-sub">Loading…</p></div>
+  <div id="rc-body"><p class="rc-sub bp-loading">Loading…</p></div>
   <button class="rc-btn" id="rc-more" hidden>More</button>
 </section>
 <script>
@@ -115,7 +115,7 @@ function recordHtml(r) {
 /** Opens a record in the panel, read now through card_record. Close hides the panel. */
 function openRecord(panel, id) {
   panel.hidden = false;
-  panel.innerHTML = '<p class="rc-sub">Opening the record…</p>';
+  panel.innerHTML = '<p class="rc-sub bp-loading">Opening the record…</p>';
   return read("card_record", { record: id }, "open").then(function (r) { panel.innerHTML = recordHtml(r); }, function (e) { failed(panel, e); });
 }
 /** A button with data-open opens its record in the panel, and Close closes the panel. */
@@ -151,7 +151,7 @@ function find(more) {
   var args = Object.assign({}, asked);
   // A later page names its scope by the id the first page gave, and the card names each record's scope from the list
   // the first page gave.
-  if (more) { args.cursor = page.next_cursor; args.cutoff = page.cutoff; args.scope = page.scope_id || undefined; } else body.innerHTML = '<p class="rc-sub">Loading…</p>';
+  if (more) { args.cursor = page.next_cursor; args.cutoff = page.cutoff; args.scope = page.scope_id || undefined; } else body.innerHTML = '<p class="rc-sub bp-loading">Loading…</p>';
   $("rc-find").disabled = true;
   // The first find takes the first page okb_show_records gave with its result, when it gave one.
   return read("card_find_records", args, more ? "more" : "find", !more).then(function (d) {

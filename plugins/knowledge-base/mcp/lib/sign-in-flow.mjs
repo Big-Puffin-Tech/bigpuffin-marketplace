@@ -1,10 +1,12 @@
 // The sign-in's steps, apart from the terminal, so a test can answer its questions.
-import { chmodSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { writeActorFile } from "./actor-file.mjs";
+import { findBusiness, businessSlug } from "./business.mjs";
+import { SETUP_AGENT } from "./session-folder.mjs";
 import { accountEmail, currentUser, enrolFactor, passwordSignIn, projectUrl, readSession, refFromUrl, removeFactor, setPassword, signInLevel, verifiedFactors, verifyFactor, writeSession, PROJECT_REF } from "./session.mjs";
 
-export const USAGE = "Usage: node sign-in.mjs [--project <ref> --email <email>] [--url <project URL> --key <publishable key>] [--new-password] [--second-factor] [--folder <session folder>]";
+export const USAGE = "Usage: node sign-in.mjs [--project <ref> --email <email>] [--business <short name> | --url <project URL> --key <publishable key>] [--new-password] [--second-factor] [--folder <session folder>]";
 export const OWNER_USAGE = "Usage: node sign-in.mjs --owner --url <project URL> --key <publishable key> --folder <setup folder>";
 export const JOIN_USAGE = "Usage: node sign-in.mjs --join --url <project URL> --key <publishable key> [--email <email>] [--folder <session folder>]";
 /** The file in the owner's setup folder that holds the sign-in code setup's build.mjs wrote. */
@@ -13,7 +15,7 @@ export const OWNER_CODE_FILE = ".okb-owner-code";
 export const BIGPUFFIN_CODE_FILE = ".okb-bigpuffin-code";
 
 export function options(args) {
-  const out = { project: undefined, email: undefined, url: undefined, key: undefined, newPassword: false, secondFactor: false, folder: undefined, owner: false, join: false };
+  const out = { project: undefined, email: undefined, url: undefined, key: undefined, newPassword: false, secondFactor: false, folder: undefined, owner: false, join: false, business: undefined, makeFolder: false };
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--new-password") out.newPassword = true;
     else if (args[i] === "--second-factor") out.secondFactor = true;
@@ -24,6 +26,7 @@ export function options(args) {
     else if (args[i] === "--url" && args[i + 1]) out.url = args[++i];
     else if (args[i] === "--key" && args[i + 1]) out.key = args[++i];
     else if (args[i] === "--folder" && args[i + 1]) out.folder = args[++i];
+    else if (args[i] === "--business" && args[i + 1]) out.business = args[++i];
     else throw new Error(`unknown option ${args[i]}. ${USAGE}`);
   }
   if (out.project !== undefined && !PROJECT_REF.test(out.project)) throw new Error(`${out.project} is not a project reference.`);
@@ -32,6 +35,12 @@ export function options(args) {
   if (out.email !== undefined && !accountEmail(out.email)) throw new Error(`${out.email} is not an email address.`);
   if ((out.url === undefined) !== (out.key === undefined)) throw new Error(`--url and --key go together. ${USAGE}`);
   if (out.url !== undefined && !projectUrl(out.url)) throw new Error(`${out.url} is not a project URL.`);
+  if (out.business !== undefined) {
+    if (out.url !== undefined || out.project !== undefined) throw new Error(`--business finds the project's address and publishable key, so leave out --url, --key and --project. ${USAGE}`);
+    if (out.owner || out.join) throw new Error(`--business goes with a sign-in to an account you already have. ${USAGE}`);
+    if (!businessSlug(out.business)) throw new Error(`${out.business} is not a business's short name. It is the last part of your business's Big Puffin address, https://mcp.bigpuffin.dev/<short name>.`);
+    out.business = businessSlug(out.business);
+  }
   if (out.owner && (out.url === undefined || out.folder === undefined || out.project !== undefined || out.email !== undefined || out.newPassword || out.secondFactor))
     throw new Error(`--owner takes --url, --key and --folder, and no other option. ${OWNER_USAGE}`);
   if (out.join && (out.owner || out.url === undefined || out.project !== undefined || out.newPassword || out.secondFactor))
@@ -40,10 +49,37 @@ export function options(args) {
   if (out.folder !== undefined) {
     let folder = false;
     try { folder = statSync(out.folder).isDirectory(); } catch { folder = false; }
-    if (!folder) throw new Error(`${out.folder}, given as --folder, is not a folder. Make it first.`);
+    if (!folder) {
+      // A folder not there yet is made once the sign-in has worked, when the folder it goes in is there, so a mistyped
+      // path costs nothing and never makes a chain of folders.
+      let parent = false;
+      try { parent = !existsSync(out.folder) && statSync(dirname(resolve(out.folder))).isDirectory(); } catch { parent = false; }
+      if (!parent) throw new Error(`${out.folder}, given as --folder, is not a folder, and ${dirname(resolve(out.folder))} is not a folder to make it in.`);
+      // The owner's setup folder holds the code setup left, so it is there already.
+      if (out.owner) throw new Error(`${out.folder}, given as --folder, is not a folder. Make it first.`);
+      out.makeFolder = true;
+    }
     out.folder = resolve(out.folder);
   }
   return out;
+}
+
+/**
+ * Readies a folder for its actor file: makes it when the sign-in was given one not there yet, and gives a folder with no
+ * agent setting the assistant, so the right agent opens there. A setting already there is kept.
+ */
+export function readyFolder(folder, makeFolder, say) {
+  if (makeFolder && !existsSync(folder)) {
+    mkdirSync(folder);
+    say(`Made ${folder}.`);
+  }
+  const settings = join(folder, ".claude", "settings.json");
+  if (!existsSync(settings)) {
+    const agent = SETUP_AGENT;
+    mkdirSync(dirname(settings), { recursive: true });
+    writeFileSync(settings, `${JSON.stringify({ agent }, null, 2)}\n`);
+    say(`${settings} names the ${agent} agent.`);
+  }
 }
 
 /** The name the account's authenticator app is kept under in Supabase Auth, and shows in the app. */
@@ -111,9 +147,17 @@ async function choosePassword(ask, say, [prompt, again], take = async () => null
  * With `folder`, it also writes that folder's actor file, so a session opened on the folder works as
  * this user, with the folder as its agent folder.
  */
-export async function signIn({ project, email: given, url: knownUrl, key: knownKey, newPassword, secondFactor: enrol = false, folder }, ask, say) {
+export async function signIn({ project, email: given, url: givenUrl, key: givenKey, newPassword, secondFactor: enrol = false, folder, business, makeFolder = false }, ask, say, { findBusinessImpl = findBusiness } = {}) {
   const saved = project ? readSession(project, accountEmail(given)) : null;
   if (project && !saved) throw new Error(`nothing is saved for ${given} on ${project}. Run without --project to enter the details.`);
+  // --business reads the project's address and publishable key from Big Puffin's connector, so only the password is typed.
+  let knownUrl = givenUrl, knownKey = givenKey;
+  if (business !== undefined) {
+    const found = await findBusinessImpl(business);
+    say(`Found ${found.name} on Big Puffin, at ${found.url}.`);
+    knownUrl = found.url;
+    knownKey = found.key;
+  }
 
   const url = saved?.url ?? projectUrl(knownUrl ?? await ask("Project URL: "));
   if (!url) throw new Error("the project URL starts https:// and comes from the dashboard's Connect button.");
@@ -159,6 +203,7 @@ export async function signIn({ project, email: given, url: knownUrl, key: knownK
   const path = writeSession(ref, email, { projectRef: ref, url, publishableKey: key, email, refreshToken: session.body.refresh_token });
   say(`Signed in as ${email}. Session saved to ${path}.`);
   if (folder !== undefined) {
+    readyFolder(folder, makeFolder, say);
     const actor = writeActorFile(folder, { projectRef: ref, email });
     say(`Actor file saved to ${actor}. A session opened on ${folder} works as ${email}.`);
   } else {
@@ -226,7 +271,7 @@ export async function ownerSignIn({ url: knownUrl, key, folder, inSetup = false,
  * makes their Auth user. Then it signs in with that password and saves the session, and the folder's actor file with
  * `folder`, as the first sign-in does. The password goes only to the project.
  */
-export async function joinSignIn({ url: knownUrl, key, email: given, folder }, ask, say) {
+export async function joinSignIn({ url: knownUrl, key, email: given, folder, makeFolder = false }, ask, say) {
   const url = projectUrl(knownUrl);
   const ref = refFromUrl(url) ?? await ask("Project reference: ");
   if (!PROJECT_REF.test(ref)) throw new Error(`${ref} is not a project reference.`);
@@ -234,7 +279,7 @@ export async function joinSignIn({ url: knownUrl, key, email: given, folder }, a
   const email = accountEmail(given ?? await ask("Your email: "));
   if (!email) throw new Error("that is not an email address. Nothing was changed.");
   if (given) say(`Joining as ${email}.`);
-  const code = (await ask("Invitation code: ")).trim();
+  const code = (await ask("Invitation code: ", true)).trim();
   if (!code) throw new Error("the invitation code is needed. Nothing was changed.");
   const password = await choosePassword(ask, say, ["Choose a password: ", "The password again: "]);
 
@@ -257,6 +302,7 @@ export async function joinSignIn({ url: knownUrl, key, email: given, folder }, a
   const path = writeSession(ref, email, { projectRef: ref, url, publishableKey: key, email, refreshToken: session.body.refresh_token });
   say(`Signed in as ${email}. Session saved to ${path}.`);
   if (folder !== undefined) {
+    readyFolder(folder, makeFolder, say);
     const actor = writeActorFile(folder, { projectRef: ref, email });
     say(`Actor file saved to ${actor}. A session opened on ${folder} works as ${email}.`);
   }

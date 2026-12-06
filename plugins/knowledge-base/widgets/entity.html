@@ -23,7 +23,7 @@
   <div class="bp-head" data-brand-logo><h2 id="en-title">Customer, supplier or person</h2></div>
   <p class="en-names bp-sub" id="en-names"></p>
   <div class="bp-panel" id="en-panel" hidden></div>
-  <div id="en-body"><p class="bp-sub">Loading…</p></div>
+  <div id="en-body"><p class="bp-sub bp-loading">Loading…</p></div>
   <p id="en-said" aria-live="polite"></p>
 </section>
 <script>
@@ -113,7 +113,7 @@ function draw(d) {
     '<form class="en-actions" id="en-same"><input id="en-same-key" aria-label="Another record, as source/object/key" placeholder="Another record, as source/object/key" autocomplete="off" spellcheck="false">' +
     '<button class="bp-btn" type="submit">Same as…</button></form>' +
     '<div class="en-section"><h3>Records about them</h3>' + (records ? '<div class="en-list">' + records + "</div>" : '<p class="bp-sub">No record names them yet.</p>') + "</div>" +
-    '<div class="en-section"><h3>Latest activity</h3><div id="en-activity"><p class="bp-sub">Reading the copies…</p></div></div>';
+    '<div class="en-section"><h3>Latest activity</h3><div id="en-activity"><p class="bp-sub bp-loading">Reading the copies…</p></div></div>';
   $("en-same").addEventListener("submit", function (e) {
     e.preventDefault();
     var typed = $("en-same-key").value.trim();
@@ -146,13 +146,13 @@ function confirmAsk(a, b, same) {
 }
 function load(entity, first) {
   ENTITY = entity;
-  $("en-body").innerHTML = '<p class="bp-sub">Loading…</p>';
+  $("en-body").innerHTML = '<p class="bp-sub bp-loading">Loading…</p>';
   read("card_entity", { entity: entity }, undefined, first).then(draw, function (e) { failed($("en-body"), e); });
 }
 function openRecord(id) {
   var panel = $("en-panel");
   panel.hidden = false;
-  panel.innerHTML = '<p class="bp-sub">Opening the record…</p>';
+  panel.innerHTML = '<p class="bp-sub bp-loading">Opening the record…</p>';
   read("card_record", { record: id }, "open").then(function (r) {
     var payload = Object.assign({}, r.payload || {});
     delete payload.graph;
