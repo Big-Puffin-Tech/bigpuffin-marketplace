@@ -122,7 +122,7 @@ function counted(n, noun) { n = Number(n) || 0; return n.toLocaleString("en-GB")
 function fresh(iso) { var t = Date.parse(iso); return !isNaN(t) && Date.now() - t < 7 * 24 * 3600 * 1000; }
 /** The tiles and the waiting lines, from home_state's tiles, sources and waiting. */
 function drawSources(h) {
-  document.getElementById("hc-tiles").innerHTML = newTile(h.news) + (h.tiles || []).map(function (t) {
+  document.getElementById("hc-tiles").innerHTML = newTile(h.news) + workTile(h.work) + (h.tiles || []).map(function (t) {
     return '<div class="hc-tile">' + icon(t.icon) + (fresh(t.at) ? '<span class="bp-new">New</span>' : "") +
       "<b>Big Puffin learned your " + esc(String(t.system || t.source).toLowerCase()) + "</b><span>" +
       esc(counted(t.labels, "label") + " from " + counted(t.rows, "row") + (t.object ? " of " + t.object : "") + (t.at ? " · read " + ukDay(t.at) : "")) + "</span>" +
@@ -144,6 +144,20 @@ function newTile(n) {
   return '<div class="hc-tile" id="hc-new">' + icon("message") + "<b>" + esc((n.more ? n.total + " or more" : n.total) + " new item" + (n.total === 1 && !n.more ? "" : "s")) +
     "</b><span>" + esc(said) + '</span><button type="button" class="bp-btn" data-news="1">Show what\u2019s new</button></div>';
 }
+// The Work tile: each kind of the business's own work still waiting, in the scopes the person reads, with how many were
+// done in the last hour and who does it now. Its button asks Claude "How far along is the business's work?" as the
+// person's own message.
+// A unit such as "files" said of one, as "file".
+function one(unit, n, more) { unit = String(unit || ""); return Number(n) === 1 && !more ? unit.replace(/s$/, "") : unit; }
+var DOERS = { you: "your computer", other: "another computer", database: "the business's database", session: "a session" };
+function workTile(w) {
+  if (!w || !w.length) return "";
+  return '<div class="hc-tile" id="hc-work">' + icon("folder") + "<b>Work under way</b>" + w.map(function (k) {
+    var by = (k.now || []).map(function (d) { return DOERS[d]; }).filter(Boolean);
+    return "<span>" + esc(k.label + ": " + Number(k.waiting).toLocaleString("en-GB") + (k.at_least ? " or more" : "") + " " + one(k.unit, k.waiting, k.at_least) +
+      " waiting, " + Number(k.done_last_hour).toLocaleString("en-GB") + " done in the last hour" + (by.length ? ", by " + by.join(" and ") : "")) + "</span>";
+  }).join("") + '<button type="button" class="bp-btn" data-work="1">How far along is it?</button></div>';
+}
 // An administrator whose knowledge base lacks signed upgrades sees how many wait. Its button sends the card's ask to
 // Claude as the person's own message, which applies them. Where Claude takes no message from a card, it says what to type.
 function drawUpdate(h) {
@@ -157,7 +171,7 @@ function startUpdate(el) {
   el.disabled = true;
   var said = document.querySelector(".hc-update-said"), ask = home.update.ask;
   askClaude(ask).then(function (ok) {
-    said.textContent = (ok ? "Asked Claude: " : "Type this to Claude: ") + ask;
+    said.textContent = ok ? IN_BOX : "Type this to Claude: " + ask;
     if (!ok) el.disabled = false;
   });
 }
@@ -219,7 +233,8 @@ function press(tab, key) {
   if (key === "logins") return openLogins(tab);
 }
 // The Login card, in a frame inside the home card. The home card answers the frame's ui/initialize with its own, hands it
-// show_home's pass as the Login card's own tool result, sizes it, and passes each call it makes to Claude.
+// show_home's pass as the Login card's own tool result, sizes it, and passes each call it makes, and each outcome it
+// tells the agent, to Claude.
 function openLogins(tab) {
   var b = form(tab, "");
   if (!loginPass) { b.innerHTML = refusal("Claude gave this card no pass for the Login card. Ask Claude to show the Login card."); return; }
@@ -240,8 +255,8 @@ window.addEventListener("message", function (e) {
     return;
   }
   if (m.method === "ui/notifications/size-changed") { f.style.height = Math.ceil((m.params && m.params.height) || 0) + "px"; return; }
-  // The Login card tells the agent nothing, so the frame may only call tools.
-  if (m.id === undefined || m.method !== "tools/call") return;
+  // The frame may call tools, and tell the agent what the Login card did, which the home card passes to Claude as its own.
+  if (m.id === undefined || (m.method !== "tools/call" && m.method !== "ui/update-model-context")) return;
   request(m.method, m.params).then(function (r) { reply(r); }, function (err) { reply(null, err.message); });
 });
 function listTasks(tab) {
@@ -350,12 +365,16 @@ document.getElementById("hc").addEventListener("click", function (e) {
   if (el.dataset.update) return startUpdate(el);
   if (el.dataset.news) {
     var said = document.getElementById("hc-asked");
-    return askClaude("Show what's new.").then(function (ok) { said.textContent = (ok ? "Asked Claude: " : "Type this to Claude: ") + "Show what's new."; });
+    return askClaude("Show what's new.").then(function (ok) { said.textContent = ok ? IN_BOX : "Type this to Claude: Show what's new."; });
+  }
+  if (el.dataset.work) {
+    var far = "How far along is the business's work?", told = document.getElementById("hc-asked");
+    return askClaude(far).then(function (ok) { told.textContent = ok ? IN_BOX : "Type this to Claude: " + far; });
   }
   if (el.dataset.learned) {
     if (!PLAIN_NAME.test(el.dataset.learned)) return;
     var ask = "Show what Big Puffin learned from my " + el.dataset.learned + ".", said = document.getElementById("hc-asked");
-    return askClaude(ask).then(function (ok) { said.textContent = (ok ? "Asked Claude: " : "Type this to Claude: ") + ask; });
+    return askClaude(ask).then(function (ok) { said.textContent = ok ? IN_BOX : "Type this to Claude: " + ask; });
   }
   if (el.classList.contains("hc-tab")) return showTab(Number(el.dataset.tab));
   if (el.dataset.open) return openTask(Number(el.dataset.tab), el.dataset.open);

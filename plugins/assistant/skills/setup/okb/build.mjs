@@ -49,7 +49,8 @@ export const BIGPUFFIN_CODE_FILE = ".okb-bigpuffin-code";
  * administrator a person's reset code, okb-upgrade, which applies Big Puffin's
  * signed upgrades for Big Puffin's own actor, login-open, which opens a shared login for the Login card alone, as Big
  * Puffin's connector signs each request, slack-approve, which records an approval given in Slack, on Big Puffin's
- * connector's signature alone, graph-reader, which stays off until an administrator adds the business's own
+ * connector's signature alone, slack-ask, which answers a person's question asked in Slack as that person, on Big
+ * Puffin's connector's signature alone, graph-reader, which stays off until an administrator adds the business's own
  * Anthropic API key, source-pull, which copies a connected system's pages into the business's own Storage once an
  * administrator switches its hosted pulls on, source-query, which answers a question from those copies as the person
  * and takes a page of rows a person's session pulled,
@@ -74,6 +75,7 @@ export const FUNCTIONS = [
   { name: "okb-upgrade", verify_jwt: true, files: ["index.ts", "upgrade-key.ts"] },
   { name: "login-open", verify_jwt: true, files: ["index.ts", "login-key.ts"] },
   { name: "slack-approve", verify_jwt: false, files: ["index.ts", "approve-key.ts"] },
+  { name: "slack-ask", verify_jwt: false, files: ["index.ts", "ask-key.ts"] },
   { name: "graph-reader", verify_jwt: false, files: ["index.ts", "prompt.ts"] },
   { name: "source-pull", verify_jwt: false, files: ["index.ts"], shared: ["intake.ts", "suspect.ts", "kinds.ts", "chunk.ts", "parquet.ts"] },
   { name: "source-query", verify_jwt: true, files: ["index.ts", "query.ts", "take.ts"], shared: ["intake.ts", "suspect.ts", "kinds.ts", "chunk.ts", "parquet.ts"] },

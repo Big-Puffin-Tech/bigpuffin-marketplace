@@ -9,6 +9,10 @@
 // In a session whose tool list holds the desktop app's next-step box, wrap_up, a turn that drew a question card with the
 // connector's show_card, kind question, and carried out no wrap_up call is sent back once too, to ask the card's question
 // in the box, as the records skill's "Asking the person" says.
+//
+// So is a turn that showed a card the person acts on, whose tool's result asked for the next-step box with one button,
+// Done, and carried out no wrap_up call, as the records skill's "After a card the person acts on" says. A wrap_up whose
+// only button is Done, after such a card, is the turn's one question, so the reply's own prose may ask none.
 import { readFileSync, realpathSync } from "node:fs";
 import { argv, stdin, stdout } from "node:process";
 import { fileURLToPath } from "node:url";
@@ -22,6 +26,9 @@ export const REASON = "Your reply asks more than one question. Ask the first one
 
 export const WRAP_UP = "mcp__ccd_turn__wrap_up";
 export const CARD_REASON = `You showed a question card with show_card, and asked nothing in the next-step box. Ask the card's question word for word with ${WRAP_UP}, and stop.`;
+
+export const DONE_REASON = "End the turn with the next-step box and a Done button, as the card's tool says.";
+export const DONE_QUESTION_REASON = "The next-step box's Done button is this turn's one question. Ask nothing else in the reply, and stop.";
 
 /** The session's lines, each parsed, with the lines that are not JSON left out. */
 export function lines(text) {
@@ -37,12 +44,45 @@ function personWrote(line) {
 }
 
 /** The ids of the calls in the turn, since the person's last message, whose name and input pass the test, and that were
- * carried out: each has its result, and it is no refusal. */
-function carriedOut(parsed, test) {
+ * carried out: each has its result, and it is no refusal. A result test, given, must pass on the result's text too. */
+function carriedOut(parsed, test, resultTest = () => true) {
   const turn = parsed.slice(parsed.findLastIndex(personWrote) + 1).filter(l => !l.isSidechain);
   const blocks = role => turn.filter(l => l.type === role).flatMap(l => Array.isArray(l.message?.content) ? l.message.content : []);
   const ids = blocks("assistant").filter(b => b?.type === "tool_use" && test(String(b.name ?? ""), b.input ?? {})).map(b => b.id);
-  return blocks("user").filter(b => b?.type === "tool_result" && ids.includes(b.tool_use_id) && !b.is_error).map(b => b.tool_use_id);
+  return blocks("user").filter(b => b?.type === "tool_result" && ids.includes(b.tool_use_id) && !b.is_error && resultTest(resultText(b)))
+    .map(b => b.tool_use_id);
+}
+
+/** A tool result's text. */
+function resultText(block) {
+  const c = block?.content;
+  return typeof c === "string" ? c : Array.isArray(c) ? c.map(x => (x?.type === "text" ? x.text : "")).join("\n") : "";
+}
+
+/** Whether a tool's result asked for the next-step box with Done, as a card the person acts on asks. */
+const asksDone = text => text.includes("one button, Done");
+
+/** Whether a wrap_up call's input holds one button alone, Done. */
+const doneOnly = input => Array.isArray(input?.actions) && input.actions.length === 1 && !input.actions[0]?.action
+  && String(input.actions[0]?.label ?? "").trim() === "Done";
+
+/** Whether the turn showed a card the person acts on, on any connector: a tool whose result asked for the Done box. */
+function waitingCard(parsed) {
+  return carriedOut(parsed, name => /^mcp__.+__show_[a-z_]+$/.test(name), asksDone).length > 0;
+}
+
+/** Whether the turn showed a card the person acts on and carried out no wrap_up call whose one button is Done, in a
+ * session whose tool list names wrap_up. A box with no button, or another, leaves the person nothing to press. */
+export function doneUnasked(text) {
+  if (!String(text ?? "").includes(`"name":"${WRAP_UP}"`)) return false;
+  const parsed = lines(text);
+  return waitingCard(parsed) && carriedOut(parsed, (name, input) => name === WRAP_UP && doneOnly(input)).length === 0;
+}
+
+/** Whether the turn showed a card the person acts on and ended with the Done box. */
+export function doneAsked(text) {
+  const parsed = lines(text);
+  return waitingCard(parsed) && carriedOut(parsed, (name, input) => name === WRAP_UP && doneOnly(input)).length > 0;
 }
 
 /** Whether the turn drew a question card with show_card, on any connector, and carried out no wrap_up call, in a
@@ -78,10 +118,14 @@ export function reply(input) {
 /** The hook's answer for one input: the block with its reason, or null when the reply goes ahead. */
 export function decide(input) {
   if (!KEPT.includes(input?.agent_type) || input?.stop_hook_active) return null;
-  if (questions(reply(input)) > 1) return { decision: "block", reason: REASON };
+  const asked = questions(reply(input));
+  if (asked > 1) return { decision: "block", reason: REASON };
   let text = "";
   try { text = input?.transcript_path ? readFileSync(input.transcript_path, "utf8") : ""; } catch {}
-  return cardUnasked(text) ? { decision: "block", reason: CARD_REASON } : null;
+  if (cardUnasked(text)) return { decision: "block", reason: CARD_REASON };
+  if (doneUnasked(text)) return { decision: "block", reason: DONE_REASON };
+  if (asked > 0 && doneAsked(text)) return { decision: "block", reason: DONE_QUESTION_REASON };
+  return null;
 }
 
 const real = file => { try { return realpathSync(file); } catch { return file; } };

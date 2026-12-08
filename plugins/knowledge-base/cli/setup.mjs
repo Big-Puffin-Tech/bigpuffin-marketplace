@@ -145,6 +145,11 @@ function runSync(syncArgs, folder, say) {
   if (ran.status !== 0) throw new StepFailed(`bigpuffin sync stopped${ran.status === null ? "" : ` with exit code ${ran.status}`}. In ${folder}, run bigpuffin sync again.`);
 }
 
+/** The project's ref, from its address, such as https://<ref>.supabase.co, or undefined for another address. */
+function projectRef(url) {
+  try { return /^([a-z0-9]{20})\.supabase\.co$/.exec(new URL(url).hostname)?.[1]; } catch { return undefined; }
+}
+
 /**
  * Runs setup. `signInArgs` builds bigpuffin.mjs sign-in's arguments, and `signInPath` names the sign-in to run.
  * `syncArgs` is the node command line of bigpuffin sync, run in the folder once the folder is signed in.
@@ -170,6 +175,14 @@ export function setup(argv, { home = homedir(), cwd = process.cwd(), signInArgs,
     const agents = marketplaceAgents(marketplace);
     if (!agents.includes(o.agent)) throw new StepFailed(`${o.agent} is not an agent in the ${MARKETPLACE_NAME} marketplace. Its agents are: ${agents.join(", ")}.`);
     const folder = resolve(o.folder ?? join(home, o.owner ? SETUP_FOLDER : DEFAULT_FOLDER));
+    // A folder works as one person in one business. Setup for another person or another business leaves a folder signed
+    // in already untouched, and names the option that gives the new sign-in a folder of its own.
+    if (!o.owner) {
+      const held = readActor(folder);
+      const ref = o.url === undefined ? undefined : projectRef(o.url);
+      if (held?.ok && (held.value.auth_email !== o.email || (ref !== undefined && held.value.project_ref !== ref)))
+        throw new StepFailed(`${folder} is already signed in as ${held.value.auth_email}, in the project ${held.value.project_ref}, so setup changed nothing. Run the same command again with --folder and a new folder's name added, such as --folder ${join(home, `${DEFAULT_FOLDER}-2`)}.`);
+    }
     makeFolder(folder, say);
     writeAgentSetting(folder, o.agent, say);
     installAgentPlugin(o.agent, say);

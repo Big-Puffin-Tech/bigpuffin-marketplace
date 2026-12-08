@@ -56,7 +56,7 @@ import { uninstall, UNINSTALL_USAGE } from "./uninstall.mjs";
 import { connectorSettings, CONNECTOR_SETTINGS_USAGE } from "./connector-settings.mjs";
 import { redeploy, REDEPLOY_USAGE } from "./redeploy.mjs";
 import { EMBED_USAGE, runEmbed } from "./embed.mjs";
-import { driftHandler, embedHandler, matchHandler, profileHandler, runWork, WORK_USAGE } from "./work.mjs";
+import { driftHandler, embedHandler, extractHandler, matchHandler, profileHandler, runWork, WORK_USAGE } from "./work.mjs";
 import { keepCurrent, watchSender } from "./watch.mjs";
 import { QUERY_USAGE, runQuery, toParquet, TO_PARQUET_USAGE } from "./query.mjs";
 import { EXPORT_USAGE, exportMarkdown } from "./lib/export-markdown.mjs";
@@ -323,7 +323,7 @@ export function signedInTools(argv, usage, cwd = process.cwd(), home = homedir()
 export async function workCommand(argv, cwd = process.cwd(), home = homedir(), io = {}) {
   const { call, storage, who } = signedInTools(argv, WORK_USAGE, cwd, home);
   const current = () => keepCurrent(cwd, { call, send: watchSender(who), email: who.email, say: io.say });
-  return runWork({ folder: cwd, call, keepCurrent: current, ...io, handlers: { embed: embedHandler(loadModel),
+  return runWork({ folder: cwd, call, keepCurrent: current, ...io, handlers: { extract: extractHandler({ storage }), embed: embedHandler(loadModel),
     profile: profileHandler({ storage }), match: matchHandler({ storage }), drift: driftHandler({ storage }) } });
 }
 
@@ -394,7 +394,7 @@ if (process.argv[1] && real(fileURLToPath(import.meta.url)) === real(resolve(pro
       who = account(options.project, options.email);
     } catch (err) { process.stderr.write(`${err instanceof Error ? err.message : err}\n${EMBED_USAGE}\n`); process.exit(2); }
     const database = databaseTools({ ref: who.ref, email: who.email, agentFolder: process.cwd(), defaultSchema: SCHEMA });
-    process.exitCode = await runEmbed({ call: database.call, loadModel });
+    process.exitCode = await runEmbed({ call: database.call, loadModel, download: (bucket, path) => database.storage.download(bucket, path) });
   } else if (process.argv[2] === "work") {
     const words = process.argv.slice(3);
     if (words.includes("--help") || words.includes("-h")) { process.stdout.write(`${WORK_USAGE}\n`); process.exit(0); }

@@ -57,9 +57,10 @@
 // shares logins with people waiting for them, gives another administrator the recovery key, makes a new one when no
 // administrator holds it, restores a person when an administrator presses Restore, and moves logins still kept in
 // Supabase's Vault into the locked form. A business without the vault yet gets the card's earlier screens, which open a
-// login through login-open. The card tells the agent nothing. Each call sends the pass show_logins, or show_home, gave
+// login through login-open. The card tells the agent each action's outcome, as "What the agent is told" says, and never a
+// password. Each call sends the pass show_logins, or show_home, gave
 // the card in its result's _meta, which the model never sees, and the card swaps it for a new one while it is in use.
-// The shell gives it callTool and onNotice.
+// The shell gives it callTool, tellAgent and onNotice.
 var V = VaultCrypto, P = PasswordTools;
 var CARD_ONLY = "Only the Login card opens or changes a shared login, and this one has expired. Show the Login card again.";
 var EXPIRED = "This card has expired. Ask Claude to show your logins again.";
@@ -114,9 +115,41 @@ function call(name, args, button) {
     args.pass = PASS;
     return callTool(name, args, button).then(function (r) {
       if (r && r.isError && textOf(r) === CARD_ONLY) { expire(); return { isError: true, content: [{ type: "text", text: EXPIRED }] }; }
+      reportCall(name, args, r);
       return r;
-    });
+    }, function (e) { reportCall(name, args, { isError: true, content: [{ type: "text", text: String(e && e.message || e) }] }); throw e; });
   });
+}
+
+// ---- What the agent is told.
+// Each action that opens or changes a login, or changes the vault, is told to the agent, for it to read when the person
+// presses Done: the action, the login's name and id, and the person's actor id where the action names one. Never a
+// password, a key, a Secret Key, a passphrase or locked data, and never a tool's answer, which can hold a password.
+// Reads tell it nothing.
+var TOLD = {
+  login_open: "opened the login", login_save: "saved the login", login_remove: "removed the login",
+  open: "opened the login", save_login: "saved the login", save: "saved their vault key", share: "shared logins with people waiting for them",
+  restore_ask: "asked for their vault to be restored", restore_finish: "finished restoring their vault", restore_cancel: "cancelled their restore",
+  restore_give: "restored a person's vault", recovery_give: "gave the recovery key to an administrator", recovery_new: "made a new recovery key",
+};
+/** Tells the agent the outcome of one of the card's calls, when TOLD names its action. */
+function reportCall(name, args, r) {
+  var action = name === "vault_call" ? args.action : name, inner = (name === "vault_call" ? args.args : args) || {};
+  if (!TOLD[action]) return;
+  var id = inner.login_id || inner.login || inner.new_login_id || null;
+  var l = id && (list.logins || []).filter(function (x) { return x.login_id === id; })[0];
+  var service = (l && l.service) || inner.service || "";
+  var outcome = { card: "Login", action: action, outcome: r && !r.isError ? "done" : "refused" };
+  if (id) outcome.login_id = id;
+  if (service) outcome.service = service;
+  if (inner.actor_id) outcome.actor_id = inner.actor_id;
+  if (inner.scope_id) outcome.scope_id = inner.scope_id;
+  var what = "The person " + TOLD[action] + (service ? " for " + service : "") + ".";
+  if (outcome.outcome === "refused") {
+    outcome.refusal = textOf(r) || "Big Puffin's connector gave nothing back.";
+    what = "Refused, " + action + (service ? " for " + service : "") + ": " + outcome.refusal;
+  }
+  tellAgent("On the Login card: " + what, outcome);
 }
 /** The card's clock: every 30 seconds, and whenever a check calls it. */
 function tick() {

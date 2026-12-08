@@ -33,7 +33,7 @@ begin
  perform pg_notify('pgrst', 'reload config');
 
  if to_regnamespace('cron') is not null and exists(select 1 from pg_proc where proname = 'unschedule' and pronamespace = 'cron'::regnamespace) then
-  for r in execute 'select jobname from cron.job where jobname in (''file-search-work'', ''graph-reader'', ''master-loads-due'', ''okb-jobs'', ''okb-sources'', ''okb-drift'', ''okb-watch-calendar'', ''okb-watch-mail'')' loop
+  for r in execute 'select jobname from cron.job where jobname in (''file-search-tally'', ''file-search-work'', ''graph-reader'', ''master-loads-due'', ''okb-jobs'', ''okb-sources'', ''okb-drift'', ''okb-watch-calendar'', ''okb-watch-mail'')' loop
    perform cron.unschedule(r.jobname);
   end loop;
  end if;

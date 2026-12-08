@@ -2464,6 +2464,21 @@ reset role;
 grant create on schema okb to okb_reader;
 
 set role okb_reader;
+-- The caller's live standing grant in the scope that covers the kind, the record and every action: one not limited to
+-- the caller's own records first, then the soonest expiry. One read through authorisation_standing_idx, however many
+-- grants and approvals the caller has ever held.
+create or replace function okb_task.standing_grant(p_scope uuid, p_kind text, p_record uuid, p_actions text[]) returns uuid
+language sql stable security definer set search_path=pg_catalog as $$
+ select z.authorisation_id from okb.authorisation z
+ where z.executor_actor_id=(okb_private.read_actor()).actor_id and z.scope_id=p_scope
+  and z.mode='standing_permission' and z.revoked_at is null
+  and (z.expires_at is null or z.expires_at>clock_timestamp())
+  and p_kind=any(z.record_kinds)
+  and (z.record_id is null or z.record_id=p_record)
+  and z.allowed_actions@>coalesce(p_actions,'{}'::text[])
+ order by z.own_records,z.expires_at nulls last,z.authorisation_id limit 1
+$$;
+
 -- A version's links, each with its target's record and kind, and the title, index and id of the
 -- target's latest version, as the caller may read them.
 create or replace function okb_task.version_links(p_version_id uuid) returns jsonb
@@ -2494,18 +2509,24 @@ revoke create on schema okb_task from okb_writer;
 reset role;
 
 set role okb_owner;
+-- The items of each page, in the pages' order, joined once: each page is copied once, however many there are.
+create or replace function okb_task.joined(p_pages jsonb[]) returns jsonb
+language sql immutable set search_path=pg_catalog as $$
+ select coalesce(jsonb_agg(x order by p.n,e.m),'[]'::jsonb)
+ from unnest(p_pages) with ordinality p(items,n) cross join lateral jsonb_array_elements(p.items) with ordinality e(x,m)
+$$;
 -- Every scope, from okb_get_scopes.
 create or replace function okb_task.scopes() returns jsonb
 language plpgsql stable set search_path=pg_catalog as $$
-declare page jsonb; cur uuid; acc jsonb:='[]'::jsonb;
+declare page jsonb; cur uuid; pages jsonb[]:='{}';
 begin
  loop
   page:=okb.okb_get_scopes(cur,100);
-  acc:=acc||(page->'items');
+  pages:=array_append(pages,page->'items');
   cur:=(page->>'next_cursor')::uuid;
   exit when cur is null;
  end loop;
- return acc;
+ return okb_task.joined(pages);
 end $$;
 
 -- The scope named by its id, then its code, then its name, in any case.
@@ -4356,17 +4377,18 @@ set role okb_owner;
 -- read, in p_scope when it is given. Only the records whose title holds each word are read.
 create or replace function okb_task.record_id(p_record text, p_scope uuid) returns uuid
 language plpgsql stable set search_path=pg_catalog as $$
-declare t text:=btrim(coalesce(p_record,'')); page jsonb; cut bigint; cur bigint; hits jsonb:='[]'::jsonb;
+declare t text:=btrim(coalesce(p_record,'')); page jsonb; cut bigint; cur bigint; pages jsonb[]:='{}'; hits jsonb;
 begin
  if t='' then raise exception 'Name a record by its id or its title' using errcode='22023'; end if;
  if t ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then return t::uuid; end if;
  loop
   page:=okb.okb_find_records(null,p_scope,t,cut,cur,100);
   cut:=(page->>'cutoff')::bigint;
-  hits:=hits||coalesce((select jsonb_agg(x) from jsonb_array_elements(page->'items') x where lower(btrim(x->>'title'))=lower(t)),'[]'::jsonb);
+  pages:=array_append(pages,coalesce((select jsonb_agg(x) from jsonb_array_elements(page->'items') x where lower(btrim(x->>'title'))=lower(t)),'[]'::jsonb));
   cur:=(page->>'next_cursor')::bigint;
   exit when cur is null;
  end loop;
+ hits:=okb_task.joined(pages);
  if jsonb_array_length(hits)=1 then return (hits->0->>'record_id')::uuid; end if;
  if jsonb_array_length(hits)=0 then raise exception 'Record unavailable: no record you can read has the title "%"',t using errcode='42501'; end if;
  raise exception 'More than one record has the title "%": %',t,
@@ -4485,9 +4507,14 @@ $$;
 -- one, and whether the grant is limited to the actor's own records. An administrator has every
 -- scope that is not private. In a private scope, every actor has only the grants its owner gave.
 -- An actor that is not enabled, or answers to no enabled person, has none.
+-- PL/pgSQL keeps the query's plan for the session. Row-level security and the permission checks call this many times
+-- in one save, and as SQL the query was planned again at each call, which took most of a save's time.
 create or replace function okb_private.read_grants(p_actor uuid)
 returns table(actor_id uuid, scope_id uuid, record_kinds text[], record_id uuid, own_records boolean)
-language sql stable security definer set search_path=pg_catalog rows 20 as $$
+language plpgsql stable security definer set search_path=pg_catalog rows 20 as $$
+#variable_conflict use_column
+begin
+ return query
  select a.actor_id,s.scope_id,null::text[],null::uuid,false
  from okb.actor a join okb.actor h on h.actor_id=a.accountable_human_id cross join okb.scope s
  where a.actor_id=p_actor and a.enabled and h.enabled and h.actor_kind='human' and a.authority_class='administrator' and not s.is_private
@@ -4501,8 +4528,8 @@ language sql stable security definer set search_path=pg_catalog rows 20 as $$
  join okb.actor i on i.actor_id=z.issued_by_actor_id and i.enabled
   and case when s.is_private then i.actor_id=s.owner_actor_id else i.authority_class='administrator' end
  join okb.actor ih on ih.actor_id=i.accountable_human_id and ih.enabled and ih.actor_kind='human'
- where a.actor_id=p_actor and a.enabled and h.enabled and h.actor_kind='human' and (a.authority_class<>'administrator' or s.is_private)
-$$;
+ where a.actor_id=p_actor and a.enabled and h.enabled and h.actor_kind='human' and (a.authority_class<>'administrator' or s.is_private);
+end $$;
 
 -- The scopes where the acting actor gives grants and approvals: each private scope they own, and,
 -- for an administrator, every scope that is not private.
@@ -4835,27 +4862,14 @@ end $$;
 -- grant in the request's scope that covers its kind, its record and every action, soonest expiry first.
 create or replace function okb_task.grant_for(p_request jsonb, p_actions text[]) returns uuid
 language plpgsql stable set search_path=pg_catalog as $$
-declare me jsonb:=okb.okb_get_actor(); page jsonb; cur uuid; acc jsonb:='[]'::jsonb; g uuid; private boolean;
+declare me jsonb:=okb.okb_get_actor(); g uuid; private boolean;
 begin
  if (me->>'requires_human_approval')::boolean then return null; end if;
  if me->>'actor_kind'='human' and me->>'authority_class'='administrator' then
   private:=coalesce((select (x->>'is_private')::boolean from jsonb_array_elements(okb_task.scopes()) x where x->>'scope_id'=p_request->>'scope_id'),false);
   if not private then return null; end if;
  end if;
- loop
-  page:=okb.okb_get_authorisations((me->>'actor_id')::uuid,cur,100);
-  acc:=acc||(page->'items');
-  cur:=(page->>'next_cursor')::uuid;
-  exit when cur is null;
- end loop;
- select (z->>'authorisation_id')::uuid into g from jsonb_array_elements(acc) z
- where z->>'mode'='standing_permission' and z->>'revoked_at' is null
-  and (z->>'expires_at' is null or (z->>'expires_at')::timestamptz>clock_timestamp())
-  and z->>'scope_id'=p_request->>'scope_id'
-  and (z->'record_kinds') ? (p_request->>'kind')
-  and (z->>'record_id' is null or z->>'record_id'=p_request->>'record_id')
-  and (select coalesce(bool_and((z->'allowed_actions') ? x),true) from unnest(p_actions) x)
- order by (z->>'own_records')::boolean,(z->>'expires_at')::timestamptz nulls last,z->>'authorisation_id' limit 1;
+ g:=okb_task.standing_grant((p_request->>'scope_id')::uuid,p_request->>'kind',(p_request->>'record_id')::uuid,p_actions);
  if g is null then
   private:=coalesce(private,(select (x->>'is_private')::boolean from jsonb_array_elements(okb_task.scopes()) x where x->>'scope_id'=p_request->>'scope_id'),false);
   raise exception 'No grant of yours covers % on % records in %. %',
@@ -11715,10 +11729,12 @@ create table if not exists okb_private.job (
  error text,
  created_at timestamptz not null default clock_timestamp(),
  finished_at timestamptz,
+ swept_at timestamptz,
  constraint job_fallback_lane check (fallback_after is null or lane in ('device','hosted'))
 );
 create index if not exists job_waiting on okb_private.job(lane, priority, created_at) where state='waiting';
 create index if not exists job_claimed on okb_private.job(claimed_at) where state='claimed';
+create index if not exists job_sweep on okb_private.job(kind, swept_at nulls first, created_at) where state in ('waiting','claimed');
 create unique index if not exists job_open_dedupe on okb_private.job(dedupe_key)
  where dedupe_key is not null and state in ('waiting','claimed');
 revoke all on okb_private.job from public, anon, authenticated;
@@ -11943,6 +11959,90 @@ revoke all on function okb.okb_claim_job(text,text[]), okb.okb_finish_job(uuid,j
 grant execute on function okb.okb_claim_job(text,text[]), okb.okb_finish_job(uuid,jsonb,text),
  okb.okb_release_job(uuid,jsonb), okb.okb_waiting_jobs() to authenticated;
 
+-- Jobs done in the last hour, by kind, for okb_work_status. Upgrade 0039-work-status.
+create index if not exists job_finished on okb_private.job(finished_at) include (kind, scope_id) where state='done';
+
+-- Who does a kind of work now, as okb_work_status names them: you, a computer signed in as the person; other, another
+-- person's computer; database, a hosted function of the business's own project; session, a person's Claude Code session.
+create or replace function okb_private.work_now(p_you boolean, p_other boolean, p_database boolean, p_session boolean) returns jsonb
+language sql immutable set search_path=pg_catalog as $$
+ select to_jsonb(array_remove(array[case when p_you then 'you' end, case when p_other then 'other' end,
+  case when p_database then 'database' end, case when p_session then 'session' end], null))
+$$;
+revoke all on function okb_private.work_now(boolean,boolean,boolean,boolean) from public, anon, authenticated;
+
+-- Where each kind of the business's work stands, in the scopes the person reads: what waits, what was done in the last
+-- hour, and who does it now, as okb_private.work_now names them. The kinds are reading files' text, parts' vectors,
+-- sentences' vectors and connections, counted from file search's own rows, then triage and each other kind of job in
+-- the job queue. Each count starts from an index and stops at 100,000, with at_least true when it stopped there. A
+-- count is a number alone, never a file's name. The job queue's extract, embed and connections jobs are counted in
+-- their kinds' parts, not again: a connections job closes the moment the graph reader is on, while its file's parts
+-- still wait. jobs gives the queue's own counts by kind and lane. Upgrade 0039-work-status.
+create or replace function okb.okb_work_status() returns jsonb
+language plpgsql stable security definer set search_path=pg_catalog as $$
+declare a okb.actor; cap constant integer:=100000; readable text[]; fs jsonb; reader boolean:=okb_private.graph_reader_on();
+ since timestamptz:=clock_timestamp()-interval '1 hour'; jobs jsonb; work jsonb:='[]'::jsonb; k text; c jsonb; j jsonb;
+begin
+ a:=okb_private.read_actor();
+ readable:=array(select okb_storage.usable_buckets('read'));
+ if to_regprocedure('file_search.work_counts(text[],text[],uuid)') is not null then
+  fs:=file_search.work_counts(readable,
+   array(select x from unnest(okb_private.graph_reader_buckets()) x where x=any(readable)), a.actor_id);
+ end if;
+ -- The job queue's open jobs in the scopes the person reads, to 100,000 in all, and those done in the last hour.
+ with open as materialized (
+  select o.kind, o.lane, o.state='claimed' and okb_private.job_claim_holds(o.claimed_at) as held, o.claimed_by
+  from okb_private.job o join okb.scope s on s.scope_id=o.scope_id
+  where o.state in ('waiting','claimed') and o.attempts<5 and s.code=any(readable) limit cap+1),
+ done as (
+  select d.kind, count(*) as n from (select f.kind from okb_private.job f join okb.scope s on s.scope_id=f.scope_id
+   where f.state='done' and f.finished_at>=since and s.code=any(readable) limit cap+1) d group by d.kind),
+ kinds as (select o.kind from open o union select d.kind from done d union select 'triage')
+ select coalesce(jsonb_agg(jsonb_build_object('kind',kk.kind,
+   'waiting',(select count(*) from open o where o.kind=kk.kind),
+   'lanes',(select coalesce(jsonb_object_agg(l.lane,l.n),'{}'::jsonb) from (select o.lane, count(*) n from open o where o.kind=kk.kind group by o.lane) l),
+   'done_last_hour',coalesce((select d.n from done d where d.kind=kk.kind),0),
+   'now',okb_private.work_now(
+    exists(select 1 from open o where o.kind=kk.kind and o.held and o.lane='device' and o.claimed_by=a.actor_id),
+    exists(select 1 from open o where o.kind=kk.kind and o.held and o.lane='device' and o.claimed_by<>a.actor_id),
+    exists(select 1 from open o where o.kind=kk.kind and o.lane='hosted')
+     and coalesce((select st.hosted_on from okb_private.job_settings st where st.kind=kk.kind),false),
+    exists(select 1 from open o where o.kind=kk.kind and o.held and o.lane='session')),
+   'at_least',(select count(*) from open)>cap) order by kk.kind),'[]'::jsonb) into jobs
+ from kinds kk;
+
+ if fs is not null then
+  -- Files' text and vectors: a computer that claimed some, and file search's hosted worker, which takes what no
+  -- computer took once worker_wait has passed.
+  foreach k in array array['text','parts','sentences'] loop
+   c:=fs->k;
+   work:=work||jsonb_build_array(jsonb_build_object('kind',k,
+    'label',case k when 'text' then 'Reading files'' text' when 'parts' then 'Parts'' vectors' else 'Sentences'' vectors' end,
+    'unit',case k when 'text' then 'files' when 'parts' then 'parts' else 'sentences' end,
+    'waiting',c->'waiting','files',c->'files','done_last_hour',c->'done_last_hour','at_least',c->'at_least',
+    'now',okb_private.work_now((c->>'claimed_by_you')::boolean,(c->>'claimed_by_others')::boolean,
+     (fs->'hosted'->>case k when 'text' then 'extract' else 'embed' end)::boolean and (c->>'waiting')::bigint>0,false)));
+  end loop;
+  -- Connections: the graph reader in the business's project while it is on, else a session that claimed a connections job.
+  c:=fs->'connections';
+  j:=(select x from jsonb_array_elements(jobs) x where x->>'kind'='connections');
+  work:=work||jsonb_build_array(jsonb_build_object('kind','connections','label','Connections','unit','parts',
+   'waiting',c->'waiting','files',c->'files','done_last_hour',c->'done_last_hour','at_least',c->'at_least',
+   'now',okb_private.work_now(false,false,reader and (c->>'waiting')::bigint>0,coalesce(j->'now' ? 'session',false))));
+ end if;
+ -- Triage and each other kind of job, counted by jobs.
+ work:=work||coalesce((select jsonb_agg(jsonb_build_object('kind',x->>'kind',
+   'label',case x->>'kind' when 'triage' then 'Triage' else initcap(replace(x->>'kind','_',' ')) end,'unit','jobs',
+   'waiting',x->'waiting','done_last_hour',x->'done_last_hour','at_least',x->'at_least','now',x->'now') order by x->>'kind')
+  from jsonb_array_elements(jobs) x
+  where fs is null or x->>'kind' not in ('extract','embed','connections')),'[]'::jsonb);
+ return jsonb_build_object('work',work,'jobs',jobs,'reader',jsonb_build_object('on',reader),
+  'hosted',coalesce(fs->'hosted','{}'::jsonb),'checked_at',clock_timestamp());
+end $$;
+revoke all on function okb.okb_work_status() from public, anon;
+grant execute on function okb.okb_work_status() to authenticated;
+
+
 -- Each claim of a job and its end, for the audit log: job_claimed, and job_done, job_released or job_failed, with the
 -- person who claimed it as the actor.
 create or replace function okb_private.job_events(p_from timestamptz, p_to timestamptz)
@@ -11960,44 +12060,74 @@ revoke all on function okb_private.job_events(timestamptz,timestamptz) from publ
 grant execute on function okb_private.job_events(timestamptz,timestamptz) to okb_reader;
 
 -- Closes each embed job that no computer holds once nothing of its file waits for a vector: file search's worker made
--- them, or the file was replaced. Returns how many it closed.
+-- them, or the file was replaced. Checks at most 500 jobs a call. Returns how many it closed. Each closer runs with
+-- enable_seqscan off, so a job's lookup reads its own file's rows through the indexes, even where a few files hold most of
+-- the waiting sentences.
 create or replace function okb_private.close_embed_jobs() returns integer
-language plpgsql volatile security definer set search_path=pg_catalog as $$
+language plpgsql volatile security definer set search_path=pg_catalog set enable_seqscan=off as $$
 declare n integer;
 begin
  if to_regclass('file_search.chunk_sentence') is null then return 0; end if;
- update okb_private.job j set state='done', finished_at=clock_timestamp(),
-  result=jsonb_build_object('closed_by', 'okb', 'reason', 'Nothing of the file waits for a vector')
- where j.kind='embed' and (j.state='waiting' or (j.state='claimed' and not okb_private.job_claim_holds(j.claimed_at)))
-  and not exists (select 1 from file_search.chunk c join file_search.file_version v on v.version_id=c.version_id
-   where c.object_id=(j.payload->>'file')::uuid and c.state='waiting' and c.attempts<5 and v.state not in ('retired','purged'))
-  and not exists (select 1 from file_search.chunk_sentence w join file_search.chunk c on c.chunk_id=w.chunk_id
-   join file_search.file_version v on v.version_id=c.version_id
-   where w.object_id=(j.payload->>'file')::uuid and w.state='waiting' and w.attempts<5 and c.state in ('waiting','embedded')
-    and v.state not in ('retired','purged'));
- get diagnostics n=row_count;
+ with batch as materialized (
+  select j.job_id, (j.payload->>'file')::uuid as file from okb_private.job j
+  where j.kind='embed' and j.state in ('waiting','claimed') and (j.state='waiting' or not okb_private.job_claim_holds(j.claimed_at))
+  order by j.swept_at nulls first, j.created_at limit 500 for update skip locked),
+ judged as materialized (
+  select b.job_id,
+   (select 1 from file_search.chunk c where c.object_id=b.file and c.state='waiting' and c.attempts<5
+     and (select v.state from file_search.file_version v where v.version_id=c.version_id) not in ('retired','purged') limit 1) is null
+   and (select 1 from file_search.chunk_sentence w where w.object_id=b.file and w.state='waiting' and w.attempts<5
+     and (select c.state not in ('waiting','embedded') or v.state in ('retired','purged') from file_search.chunk c
+      join file_search.file_version v on v.version_id=c.version_id where c.chunk_id=w.chunk_id) is false limit 1) is null as finished
+  from batch b),
+ swept as (
+  update okb_private.job j set swept_at=clock_timestamp(),
+   state=case when g.finished then 'done' else j.state end,
+   finished_at=case when g.finished then clock_timestamp() else j.finished_at end,
+   result=case when g.finished then jsonb_build_object('closed_by', 'okb', 'reason', 'Nothing of the file waits for a vector') else j.result end
+  from judged g where j.job_id=g.job_id
+  returning g.finished)
+ select count(*) filter (where finished) into n from swept;
  return n;
 end $$;
 revoke all on function okb_private.close_embed_jobs() from public, anon, authenticated;
 
 -- Closes each connections job no session holds once connections are on, since OKB then reads the file itself, or
--- once no part of its file waits to be read. Returns how many it closed.
+-- once no part of its file waits to be read. Checks at most 500 jobs a call while connections are off. Returns how many
+-- it closed.
 create or replace function okb_private.close_connections_jobs() returns integer
-language plpgsql volatile security definer set search_path=pg_catalog as $$
-declare n integer; reader_on boolean;
+language plpgsql volatile security definer set search_path=pg_catalog set enable_seqscan=off as $$
+declare n integer;
 begin
  if to_regclass('file_search.chunk_extraction') is null or to_regclass('file_search.chunk_extraction_attempt') is null then return 0; end if;
- reader_on:=okb_private.graph_reader_on();
- update okb_private.job j set state='done', finished_at=clock_timestamp(),
-  result=jsonb_build_object('closed_by', 'okb', 'reason', case when reader_on then 'Connections are on, so OKB reads the file itself'
-   else 'No part of the file waits to be read' end)
- where j.kind='connections' and j.lane='session'
-  and (j.state='waiting' or (j.state='claimed' and not okb_private.job_claim_holds(j.claimed_at)))
-  and (reader_on or not exists (select 1 from file_search.file_version v join file_search.chunk c on c.version_id=v.version_id
-   where v.object_id=(j.payload->>'file')::uuid and v.state='extracted'
-    and not exists (select 1 from file_search.chunk_extraction x where x.chunk_id=c.chunk_id)
-    and not exists (select 1 from file_search.chunk_extraction_attempt t where t.chunk_id=c.chunk_id and t.state='failed')));
- get diagnostics n=row_count;
+ if okb_private.graph_reader_on() then
+  update okb_private.job j set state='done', finished_at=clock_timestamp(),
+   result=jsonb_build_object('closed_by', 'okb', 'reason', 'Connections are on, so OKB reads the file itself')
+  where j.kind='connections' and j.lane='session'
+   and (j.state='waiting' or (j.state='claimed' and not okb_private.job_claim_holds(j.claimed_at)));
+  get diagnostics n=row_count;
+  return n;
+ end if;
+ with batch as materialized (
+  select j.job_id, (j.payload->>'file')::uuid as file from okb_private.job j
+  where j.kind='connections' and j.lane='session' and j.state in ('waiting','claimed')
+   and (j.state='waiting' or not okb_private.job_claim_holds(j.claimed_at))
+  order by j.swept_at nulls first, j.created_at limit 500 for update skip locked),
+ judged as materialized (
+  select b.job_id, (select 1 from file_search.file_version v join file_search.chunk c on c.version_id=v.version_id
+    where v.object_id=b.file and v.state='extracted'
+     and not exists (select 1 from file_search.chunk_extraction x where x.chunk_id=c.chunk_id)
+     and not exists (select 1 from file_search.chunk_extraction_attempt t where t.chunk_id=c.chunk_id and t.state='failed')
+    limit 1) is null as finished
+  from batch b),
+ swept as (
+  update okb_private.job j set swept_at=clock_timestamp(),
+   state=case when g.finished then 'done' else j.state end,
+   finished_at=case when g.finished then clock_timestamp() else j.finished_at end,
+   result=case when g.finished then jsonb_build_object('closed_by', 'okb', 'reason', 'No part of the file waits to be read') else j.result end
+  from judged g where j.job_id=g.job_id
+  returning g.finished)
+ select count(*) filter (where finished) into n from swept;
  return n;
 end $$;
 revoke all on function okb_private.close_connections_jobs() from public, anon, authenticated;
@@ -14614,8 +14744,9 @@ begin
  return jsonb_build_object('item_id', i.item_id, 'class', t->>'class', 'history', i.history, 'withheld', withheld);
 end $$;
 
--- Releases each item that has waited 30 minutes for its attachments' text, and queues triage for those not history. Each
--- attachment still being read is marked skipped, as reading, in place of its path.
+-- Releases each item that has waited 30 minutes past file search's worker_wait() for its attachments' text, since a
+-- file waits that long for a person's computer before the hosted worker reads it, and queues triage for those not
+-- history. Each attachment still being read is marked skipped, as reading, in place of its path.
 -- Moves each triage job no one has claimed to the hosted lane while the business keeps its Anthropic API key, and to a
 -- session while it does not. Returns how many items it released.
 create or replace function okb_private.release_items() returns integer
@@ -14628,7 +14759,8 @@ begin
      where v.bucket_id=c.code and v.name=e->>'path' and v.state in ('extracted','no_text','unsupported','failed'))
     then (e-'path')||jsonb_build_object('skipped', 'reading') else e end order by x.at)
     from jsonb_array_elements(i.attachments) with ordinality x(e, at)), '[]'::jsonb)
-  from okb.scope c where c.scope_id=i.scope_id and i.released_at is null and i.copied_at<now()-interval '30 minutes'
+  from okb.scope c where c.scope_id=i.scope_id and i.released_at is null
+   and i.copied_at<now()-interval '30 minutes'-file_search.worker_wait()
   returning i.item_id, i.scope_id, i.history, i.triage),
  counted as (select count(*) as n from released),
  by_scope as (select r.scope_id, jsonb_agg(r.item_id order by r.item_id) as items from released r
@@ -14771,7 +14903,7 @@ end $$;
 
 -- Called every minute by the schedule schedule.sql sets up. Moves each device job past its fallback_after to the hosted
 -- lane, fails each job whose fifth claim ran out, closes the embed and connections jobs with nothing left to do, ends
--- each claim that ran out, releases each new item that waited 30 minutes for its attachments, and calls the hosted
+-- each claim that ran out, releases each new item that waited long enough for its attachments, and calls the hosted
 -- function of each kind job_settings switches on while one of its jobs waits in the hosted lane. Returns how many
 -- functions it called.
 create or replace function okb_private.jobs_dispatch() returns integer
@@ -15385,7 +15517,199 @@ reset role;
 
 notify pgrst, 'reload schema';
 
-insert into okb_private.schema_upgrade(id) values ('0001-baseline'), ('0002-administration-and-plugin-scopes'), ('0003-guides-scope'), ('0004-invitation-codes'), ('0005-set-based-lookups'), ('0006-second-factor'), ('0007-graph-reader'), ('0008-private-sessions'), ('0009-bigpuffin-template'), ('0010-save-version-check'), ('0011-cost-growth'), ('0012-waiting-for-classes'), ('0013-routine-in-force'), ('0014-shared-logins'), ('0015-own-records-set'), ('0016-routine-in-force-later-links'), ('0017-connectors'), ('0018-provider-actors'), ('0019-maintenance-access'), ('0020-client-master-data'), ('0021-embed-on-the-device'), ('0022-person-connector-secrets'), ('0023-slack-approvals'), ('0024-vault-keys'), ('0025-vault-only'), ('0026-routine-in-force-latest-version'), ('0027-job-queue'), ('0028-sources'), ('0029-keep-current'), ('0030-intake'), ('0031-fetched-rows-win'), ('0032-triage-by-job-holder'), ('0033-mailbox'), ('0034-file-items-added-lines'), ('0035-mail-request');
+-- ===================================================================
+-- 8at. Files' text read on the person's own computer. Upgrade 0036-text-on-the-device.
+-- ===================================================================
+
+-- A person's computer reads a waiting file's text first, as it makes vectors, in the scopes where they may open files
+-- and add or change them. The hosted worker reads only what no computer read after worker_wait(). It needs file
+-- search's upgrade 0011-text-on-the-device.
+-- Claims up to p_limit waiting files, at most 20, for 10 minutes, and says how many wait in the person's scopes, as
+-- waiting, stopping at 10,000. With p_limit 0 it claims nothing. With p_file it claims that file alone. A file over
+-- 50 MB is left to the hosted worker.
+create or replace function okb.okb_claim_text(p_limit integer default 5, p_file uuid default null) returns jsonb
+language plpgsql volatile security definer set search_path=pg_catalog as $$
+declare a okb.actor; b text[]; claimed jsonb;
+begin
+ a:=okb_private.read_actor();
+ if p_limit is null or p_limit not between 0 and 20 then raise exception 'p_limit is 0 through 20' using errcode='22023'; end if;
+ if to_regprocedure('file_search.claim_text_for_device(uuid,text[],integer,uuid)') is null then
+  raise exception 'This project''s file search reads files in a hosted function alone: ask Big Puffin to apply file search''s upgrade 0011-text-on-the-device' using errcode='55000';
+ end if;
+ b:=okb_private.embedding_buckets();
+ select coalesce(jsonb_agg(jsonb_build_object('version_id',c.version_id,'file',c.object_id,'bucket',c.bucket_id,'name',c.name,
+  'size',c.size,'mimetype',c.mimetype)),'[]'::jsonb) into claimed
+ from file_search.claim_text_for_device(a.actor_id,b,p_limit,p_file) c;
+ return jsonb_build_object('claimed',claimed,'claim_minutes',10,'waiting',file_search.waiting_text_for_device(b));
+end $$;
+
+-- Keeps the text the person's computer read of a file it claimed: p_outcome is extracted, no_text, unsupported or
+-- failed, and p_chunks, p_sections and p_chunker are as file-search-worker gives them. Refused for a file not claimed by
+-- the person, a claim over 10 minutes old, or a file in a scope where they may no longer add or change files.
+create or replace function okb.okb_record_text(p_version_id uuid, p_outcome text, p_chunks jsonb default null, p_error text default null,
+ p_sections jsonb default null, p_chunker smallint default null) returns jsonb
+language plpgsql volatile security definer set search_path=pg_catalog as $$
+declare a okb.actor; n integer;
+begin
+ a:=okb_private.read_actor();
+ if to_regprocedure('file_search.record_text_for_device(uuid,text[],uuid,text,jsonb,text,jsonb,smallint)') is null then
+  raise exception 'This project''s file search reads files in a hosted function alone: ask Big Puffin to apply file search''s upgrade 0011-text-on-the-device' using errcode='55000';
+ end if;
+ n:=file_search.record_text_for_device(a.actor_id, okb_private.embedding_buckets(), p_version_id, p_outcome, p_chunks, p_error, p_sections, p_chunker);
+ return jsonb_build_object('version_id',p_version_id,'chunks',n,
+  'state',(select v.state from file_search.file_version v where v.version_id=p_version_id));
+end $$;
+revoke all on function okb.okb_claim_text(integer,uuid), okb.okb_record_text(uuid,text,jsonb,text,jsonb,smallint) from public, anon;
+grant execute on function okb.okb_claim_text(integer,uuid), okb.okb_record_text(uuid,text,jsonb,text,jsonb,smallint) to authenticated;
+notify pgrst, 'reload schema';
+
+-- 8au. Files' text read on the computer as a device job. Upgrade 0037-extract-jobs.
+-- A file that waits for its text gets an extract job, for the computer of a person who may change files in its scope,
+-- as an extracted file gets an embed job. It needs file search's upgrade 0011-text-on-the-device; without it, no job is
+-- added and the hosted worker reads the file as before. Once the file has waited worker_wait(), the job moves to the
+-- hosted lane, where it is closed, since file search's own worker then reads the file.
+insert into okb_private.job_settings(kind) values ('extract') on conflict (kind) do nothing;
+
+-- Adds the extract job of a file version that waits for its text. A job that cannot be added never stops file search:
+-- the file waits for the worker as before, and a warning names the reason.
+create or replace function okb_private.file_read_jobs() returns trigger
+language plpgsql security definer set search_path=pg_catalog as $$
+begin
+ if tg_op='UPDATE' and old.state='waiting' then return new; end if;
+ if new.object_id is null or not exists (select 1 from okb.scope s where s.code=new.bucket_id)
+  or to_regprocedure('file_search.claim_text_for_device(uuid,text[],integer,uuid)') is null then return new; end if;
+ begin
+  perform okb_private.enqueue_job('device', 'extract', new.bucket_id,
+   jsonb_build_object('file', new.object_id, 'name', new.name, 'version', new.version_id), 4, 'extract:'||new.object_id, false,
+   file_search.worker_wait());
+ exception when others then
+  raise warning 'OKB added no extract job for the file %: %', new.name, sqlerrm;
+ end;
+ return new;
+end $$;
+revoke all on function okb_private.file_read_jobs() from public, anon, authenticated;
+do $$
+begin
+ if to_regclass('file_search.file_version') is not null then
+  create or replace trigger file_read_jobs after insert or update of state on file_search.file_version
+   for each row when (new.state='waiting') execute function okb_private.file_read_jobs();
+ end if;
+end $$;
+
+-- Closes each extract job no computer holds once its file no longer waits for its text, or once it has moved to the
+-- hosted lane, where file search's own worker reads the file. Checks at most 500 jobs in the device lane a call. Returns
+-- how many it closed.
+create or replace function okb_private.close_extract_jobs() returns integer
+language plpgsql volatile security definer set search_path=pg_catalog set enable_seqscan=off as $$
+declare n integer; m integer;
+begin
+ if to_regclass('file_search.file_version') is null then return 0; end if;
+ update okb_private.job j set state='done', finished_at=clock_timestamp(),
+  result=jsonb_build_object('closed_by', 'okb', 'reason', 'File search''s hosted worker reads the file')
+ where j.kind='extract' and j.lane='hosted' and (j.state='waiting' or (j.state='claimed' and not okb_private.job_claim_holds(j.claimed_at)));
+ get diagnostics n=row_count;
+ with batch as materialized (
+  select j.job_id, (j.payload->>'file')::uuid as file from okb_private.job j
+  where j.kind='extract' and j.state in ('waiting','claimed') and (j.state='waiting' or not okb_private.job_claim_holds(j.claimed_at))
+  order by j.swept_at nulls first, j.created_at limit 500 for update skip locked),
+ judged as materialized (
+  select b.job_id, (select 1 from file_search.file_version v
+    where v.object_id=b.file and v.state='waiting' and v.attempts<5 limit 1) is null as finished
+  from batch b),
+ swept as (
+  update okb_private.job j set swept_at=clock_timestamp(),
+   state=case when g.finished then 'done' else j.state end,
+   finished_at=case when g.finished then clock_timestamp() else j.finished_at end,
+   result=case when g.finished then jsonb_build_object('closed_by', 'okb', 'reason', 'The file no longer waits for its text') else j.result end
+  from judged g where j.job_id=g.job_id
+  returning g.finished)
+ select count(*) filter (where finished) into m from swept;
+ return n+m;
+end $$;
+revoke all on function okb_private.close_extract_jobs() from public, anon, authenticated;
+
+create or replace function okb_private.jobs_dispatch() returns integer
+language plpgsql volatile security definer set search_path=pg_catalog as $$
+declare address text; secret text; k record; called integer:=0;
+begin
+ update okb_private.job set lane='hosted', state='waiting'
+ where lane='device' and fallback_after is not null and created_at+fallback_after<clock_timestamp() and attempts<5
+  and (state='waiting' or (state='claimed' and not okb_private.job_claim_holds(claimed_at)));
+ update okb_private.job set state='failed', finished_at=clock_timestamp(), error=coalesce(error, 'No answer after five attempts')
+ where state='claimed' and attempts>=5 and not okb_private.job_claim_holds(claimed_at);
+ perform okb_private.close_extract_jobs();
+ perform okb_private.close_embed_jobs();
+ perform okb_private.close_connections_jobs();
+ perform okb_private.end_lapsed_claims();
+ perform okb_private.release_items();
+ for k in select s.kind, s.hosted_function from okb_private.job_settings s
+  where s.hosted_on and s.hosted_function is not null
+   and exists (select 1 from okb_private.job j where j.lane='hosted' and j.kind=s.kind and j.state='waiting')
+  order by s.kind loop
+  if address is null then
+   select decrypted_secret into address from vault.decrypted_secrets where name='file_search_project_url';
+   select decrypted_secret into secret from vault.decrypted_secrets where name='okb_jobs_secret';
+   if address is null or secret is null then
+    raise exception 'The project address or the jobs secret is missing from Vault: run schedule.sql' using errcode='55000';
+   end if;
+  end if;
+  perform net.http_post(url:=address||'/functions/v1/'||k.hosted_function, body:=jsonb_build_object('kind', k.kind),
+   headers:=jsonb_build_object('Content-Type','application/json','Authorization','Bearer '||secret), timeout_milliseconds:=150000);
+  called:=called+1;
+ end loop;
+ return called;
+end $$;
+revoke all on function okb_private.jobs_dispatch() from public, anon, authenticated;
+
+-- Each file already waiting for its text gets its extract job, waiting worker_wait() from now.
+do $$
+begin
+ if to_regclass('file_search.file_version') is not null
+  and to_regprocedure('file_search.claim_text_for_device(uuid,text[],integer,uuid)') is not null then
+  perform okb_private.enqueue_job('device', 'extract', v.bucket_id,
+   jsonb_build_object('file', v.object_id, 'name', v.name, 'version', v.version_id), 4, 'extract:'||v.object_id, false,
+   file_search.worker_wait())
+  from file_search.file_version v
+  where v.state='waiting' and v.attempts<5 and v.object_id is not null and exists (select 1 from okb.scope s where s.code=v.bucket_id);
+ end if;
+end $$;
+
+-- ===================================================================
+-- 8av. Asking in Slack. Upgrade 0042-slack-ask.
+-- ===================================================================
+-- okb_private.slack_who gives the slack-ask hosted function, as service_role, the sealed token of Big Puffin's bot in a
+-- workspace and, for a person, their own sealed Slack sign-in there and their sign-in's user id, so slack-ask reads
+-- every record as them. It changes nothing.
+grant create on schema okb_private to okb_writer;
+set role okb_writer;
+-- For slack-ask alone, as service_role: the sealed token of Big Puffin's Slack bot kept as slack-approvals for the
+-- account, and, with p_actor, that person's own sealed Slack sign-in for the account and their sign-in's user id, while
+-- they are an enabled person. A person with no kept sign-in there, or not enabled, gets no person.
+create or replace function okb_private.slack_who(p_account text, p_actor uuid default null) returns jsonb
+language plpgsql stable security definer set search_path=pg_catalog as $$
+declare n text:=lower(btrim(coalesce(p_account,''))); b okb_private.connector_secret; s okb_private.person_connector_secret; a okb.actor;
+begin
+ if n !~ '^[a-z0-9][a-z0-9_-]{0,30}$' then raise exception 'Name the Slack workspace''s account' using errcode='22023'; end if;
+ select * into b from okb_private.connector_secret x where x.connector='slack-approvals' and x.account=n;
+ if p_actor is not null then
+  select * into a from okb.actor x where x.actor_id=p_actor and x.enabled and x.actor_kind='human' and x.auth_user_id is not null;
+  if a.actor_id is not null then
+   select * into s from okb_private.person_connector_secret x where x.connector='slack' and x.account=n and x.actor_id=a.actor_id;
+  end if;
+ end if;
+ return jsonb_build_object('account',n,
+  'bot',case when b.connector is not null then jsonb_build_object('ciphertext',b.ciphertext,'nonce',b.nonce) end,
+  'person',case when s.actor_id is not null then jsonb_build_object('actor_id',a.actor_id,'auth_user_id',a.auth_user_id,
+   'sign_in',jsonb_build_object('ciphertext',s.ciphertext,'nonce',s.nonce)) end);
+end $$;
+reset role;
+revoke create on schema okb_private from okb_writer;
+revoke all on function okb_private.slack_who(text,uuid) from public, anon, authenticated, service_role;
+grant usage on schema okb_private to service_role;
+grant execute on function okb_private.slack_who(text,uuid) to service_role;
+
+
+insert into okb_private.schema_upgrade(id) values ('0001-baseline'), ('0002-administration-and-plugin-scopes'), ('0003-guides-scope'), ('0004-invitation-codes'), ('0005-set-based-lookups'), ('0006-second-factor'), ('0007-graph-reader'), ('0008-private-sessions'), ('0009-bigpuffin-template'), ('0010-save-version-check'), ('0011-cost-growth'), ('0012-waiting-for-classes'), ('0013-routine-in-force'), ('0014-shared-logins'), ('0015-own-records-set'), ('0016-routine-in-force-later-links'), ('0017-connectors'), ('0018-provider-actors'), ('0019-maintenance-access'), ('0020-client-master-data'), ('0021-embed-on-the-device'), ('0022-person-connector-secrets'), ('0023-slack-approvals'), ('0024-vault-keys'), ('0025-vault-only'), ('0026-routine-in-force-latest-version'), ('0027-job-queue'), ('0028-sources'), ('0029-keep-current'), ('0030-intake'), ('0031-fetched-rows-win'), ('0032-triage-by-job-holder'), ('0033-mailbox'), ('0034-file-items-added-lines'), ('0035-mail-request'), ('0036-text-on-the-device'), ('0037-extract-jobs'), ('0038-bounded-job-sweep'), ('0039-work-status'), ('0040-read-grants-plan'), ('0041-grant-lookup'), ('0042-slack-ask');
 
 -- ===================================================================
 -- Next: bootstrap.sql creates the first administrator, the first scope

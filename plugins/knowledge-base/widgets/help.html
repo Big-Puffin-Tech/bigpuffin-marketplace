@@ -57,6 +57,6 @@ document.getElementById("hp-body").addEventListener("click", function (e) {
   var el = e.target && e.target.closest ? e.target.closest("[data-item]") : null;
   var item = el ? ITEMS[Number(el.dataset.item)] : null;
   if (!item) return;
-  askClaude(item.text).then(function (ok) { document.getElementById("hp-said").textContent = (ok ? "Asked Claude: " : "Type this to Claude: ") + item.text; });
+  askClaude(item.text).then(function (ok) { document.getElementById("hp-said").textContent = ok ? IN_BOX : "Type this to Claude: " + item.text; });
 });
 </script>

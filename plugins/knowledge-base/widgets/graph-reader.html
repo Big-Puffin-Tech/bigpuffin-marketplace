@@ -34,7 +34,7 @@
 // connected or the reason. Connected with no class in the glossary shows the waiting state, since OKB then reads no
 // part. Turn off calls graph_reader_off, which removes the key. When Anthropic didn't answer, the card
 // says why and offers both. Both send the pass show_graph_reader gave the card in its result's _meta, which the model
-// never sees. The shell gives it callTool and onNotice.
+// never sees. The shell gives it callTool, tellAgent and onNotice.
 var SAID = {}, PASS = "", begun = false;
 function $(id) { return document.getElementById(id); }
 function textOf(r) { return ((r && r.content) || []).map(function (c) { return c.text || ""; }).join(" "); }
@@ -42,6 +42,14 @@ function showState(state, problem) {
   $("gr-state").textContent = (SAID[state] || "") + (problem ? " " + problem : "");
   $("gr-off").hidden = state === "off";
   $("gr-save").textContent = state === "off" ? "Save" : "Save a new key";
+}
+/** Tells the agent what an action on the card did, for it to read when the person presses Done: a line, and the card,
+ * the action, the ids it used and the outcome, or the refusal. It never carries a password, key or secret. */
+function reportAction(card, action, ids, line, refusal) {
+  var outcome = { card: card, action: action, outcome: refusal ? "refused" : "done" };
+  Object.keys(ids || {}).forEach(function (k) { outcome[k] = ids[k]; });
+  if (refusal) outcome.refusal = refusal;
+  tellAgent("On the " + card + " card, " + action + ": " + line, outcome);
 }
 function say(text, refused) { var p = $("gr-said"); p.className = refused ? "gr-refused" : ""; p.textContent = text; }
 function busy(on) { $("gr-save").disabled = on; $("gr-off").disabled = on; }
@@ -54,18 +62,31 @@ $("gr-form").addEventListener("submit", function (e) {
     if (r && !r.isError) {
       var now = (r.structuredContent && r.structuredContent.state) || "on";
       $("gr-key").value = ""; showState(now, r.structuredContent && r.structuredContent.problem);
-      say(now === "waiting" ? "Connected, but OKB reads no part until the glossary has a class. Tell Claude the graph reader is on, and ask it to propose the glossary's classes."
-        : "Connected. Tell Claude the graph reader is on.", false);
+      var line = now === "waiting" ? "Connected, but OKB reads no part until the glossary has a class. Claude proposes the glossary's classes next."
+        : "Connected. The graph reader is on.";
+      say(line, false);
+      reportAction("graph reader", "graph_reader_save", { state: now }, line);
     }
-    else say("Not kept: " + (textOf(r) || "Big Puffin's connector gave nothing back."), true);
-  }, function (e) { say("Not kept: " + (e && e.message || e), true); }).then(function () { busy(false); });
+    else {
+      var no = textOf(r) || "Big Puffin's connector gave nothing back.";
+      say("Not kept: " + no, true);
+      reportAction("graph reader", "graph_reader_save", {}, "Not kept: " + no, no);
+    }
+  }, function (e) { var no = String(e && e.message || e); say("Not kept: " + no, true); reportAction("graph reader", "graph_reader_save", {}, "Not kept: " + no, no); }).then(function () { busy(false); });
 });
 $("gr-off").addEventListener("click", function () {
   busy(true);
   callTool("graph_reader_off", { pass: PASS }, "off").then(function (r) {
-    if (r && !r.isError) { showState("off"); say("The graph reader is off. The graph OKB already keeps stays.", false); }
-    else say("Not turned off: " + (textOf(r) || "Big Puffin's connector gave nothing back."), true);
-  }, function (e) { say("Not turned off: " + (e && e.message || e), true); }).then(function () { busy(false); });
+    if (r && !r.isError) {
+      showState("off"); say("The graph reader is off. The graph OKB already keeps stays.", false);
+      reportAction("graph reader", "graph_reader_off", { state: "off" }, "The graph reader is off. The graph OKB already keeps stays.");
+    }
+    else {
+      var no = textOf(r) || "Big Puffin's connector gave nothing back.";
+      say("Not turned off: " + no, true);
+      reportAction("graph reader", "graph_reader_off", {}, "Not turned off: " + no, no);
+    }
+  }, function (e) { var no = String(e && e.message || e); say("Not turned off: " + no, true); reportAction("graph reader", "graph_reader_off", {}, "Not turned off: " + no, no); }).then(function () { busy(false); });
 });
 onNotice["ui/notifications/tool-result"] = function (p) {
   if (begun) return;

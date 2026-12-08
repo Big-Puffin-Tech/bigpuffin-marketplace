@@ -34,7 +34,7 @@
 // an @, a full stop or a slash. Not the same and Same as… save nothing from the card: each asks Claude, as the person's
 // own message, to show the approval card for okb_confirm_match. The records about them open in the panel with
 // card_record, and the latest activity in the copies follows, read with card_entity_activity. Every value is escaped.
-// The shell gives it callTool and onNotice, and the kit esc, breakable, icon, chip and askClaude.
+// The shell gives it callTool, tellAgent and onNotice, and the kit esc, breakable, icon, chip, askClaude and reportAction.
 var ENTITY = null, KEYS = [], SOURCES = [];
 var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A key goes to Claude in the card's own message only when it is plain: a system's key is anyone's writing. */
@@ -140,8 +140,10 @@ function confirmAsk(a, b, same) {
   var ai = KEYS.indexOf(a), first = keyName(a, ai), second = typeof b === "string" ? b : keyName(b, KEYS.indexOf(b));
   var text = (same ? "Same as: " : "Not the same: ") + first + " and " + second + ", in entity " + ENTITY +
     ". Show me the approval card for okb_confirm_match with same " + (same ? "true" : "false") + ".";
+  // The agent is told too, so on Done it can show the approval card though the message was never sent.
+  reportAction("entity", "confirm_match", { entity: ENTITY, same: same }, "The person pressed " + (same ? "Same as" : "Not the same") + ". " + text);
   askClaude(text).then(function (ok) {
-    say(ok ? "Asked Claude to show the approval card. Nothing changes until you press Yes on it." : "Type this to Claude: " + text, false);
+    say(ok ? IN_BOX + " Nothing changes until you press Yes on the approval card." : "Type this to Claude: " + text, false);
   });
 }
 function load(entity, first) {

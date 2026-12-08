@@ -17,7 +17,7 @@
 </style>
 <section class="sc" data-brand-logo>
   <h2>Your Slack account</h2>
-  <p class="sc-sub">Connect your own Slack account in each workspace. Then Claude searches what you can see there, and posts in your own name. You sign in on Slack's own page, never in the chat. Your Slack account's email must be the one you sign in to Big Puffin with.</p>
+  <p class="sc-sub">Connect your own Slack account in each workspace. Then Claude searches what you can see there, and posts in your own name. You can also ask Big Puffin's bot a question in Slack, and it answers you alone, from what you may see. You sign in on Slack's own page, never in the chat. Your Slack account's email must be the one you sign in to Big Puffin with.</p>
   <p id="sc-state">Checking…</p>
   <div class="sc-list" id="sc-list" hidden></div>
   <p><button class="sc-btn" id="sc-again" type="button" hidden>Check again</button></p>
@@ -29,20 +29,36 @@
 // the person. Connect asks slack_connect_link for a link, good for 10 minutes and once, and opens it, where the person
 // signs in to Slack. Check again lists the workspaces again once they are back. Disconnect calls slack_disconnect, which
 // asks Slack to revoke the token and deletes it. Each call sends the pass show_slack_connect gave the card in its
-// result's _meta, which the model never sees. The shell gives it callTool, request and onNotice.
+// result's _meta, which the model never sees. The shell gives it callTool, request, tellAgent and onNotice.
 var PASS = "", begun = false;
 function $(id) { return document.getElementById(id); }
 function textOf(r) { return ((r && r.content) || []).map(function (c) { return c.text || ""; }).join(" "); }
 function say(text, refused) { var p = $("sc-said"); p.className = refused ? "sc-refused" : ""; p.textContent = text; }
+/** Tells the agent what an action on the card did, for it to read when the person presses Done: a line, and the card,
+ * the action, the ids it used and the outcome, or the refusal. It never carries a password, key or secret. */
+function reportAction(card, action, ids, line, refusal) {
+  var outcome = { card: card, action: action, outcome: refusal ? "refused" : "done" };
+  Object.keys(ids || {}).forEach(function (k) { outcome[k] = ids[k]; });
+  if (refusal) outcome.refusal = refusal;
+  tellAgent("On the " + card + " card, " + action + ": " + line, outcome);
+}
 function state(text, refused) { var p = $("sc-state"); p.className = refused ? "sc-refused" : ""; p.textContent = text; }
 function button(label, main, act) {
   var b = document.createElement("button"); b.type = "button"; b.className = "sc-btn" + (main ? " main" : ""); b.textContent = label;
   b.addEventListener("click", function () { b.disabled = true; act(b); });
   return b;
 }
+// The workspaces the person pressed Connect for. Slack's own page connects them, so the card tells the agent once it
+// sees one connected.
+var asked = {};
 function draw(data) {
   var list = $("sc-list"); list.textContent = "";
   var accounts = data.accounts || [];
+  accounts.forEach(function (a) {
+    if (!a.connected || !asked[a.account]) return;
+    delete asked[a.account];
+    reportAction("Slack", "slack_connect", { account: a.account }, "Your own Slack account is connected in the " + a.account + " workspace, as " + (a.identity || "you") + ".");
+  });
   (data.refused || []).forEach(function (x) { say("Not kept for " + x.account + ": " + x.problem, true); });
   if (!accounts.length) { state("No administrator has connected a Slack workspace yet. An administrator connects one on the connector setup card.", false); list.hidden = true; return; }
   state(data.app ? "Connect each workspace you work in." : "Big Puffin's Slack app is not set up yet, so no one can connect their own account. Email support@bigpuffin.dev.", !data.app);
@@ -67,7 +83,13 @@ function load() {
 function connect(account, btn) {
   say("Opening Slack…", false);
   callTool("slack_connect_link", { account: account, pass: PASS }, "connect").then(function (r) {
-    if (!r || r.isError) { say(textOf(r) || "Big Puffin's connector gave no link.", true); btn.disabled = false; return; }
+    if (!r || r.isError) {
+      var no = textOf(r) || "Big Puffin's connector gave no link.";
+      say(no, true); btn.disabled = false;
+      reportAction("Slack", "slack_connect", { account: account }, "Not connected: " + no, no);
+      return;
+    }
+    asked[account] = true;
     var link = (r.structuredContent || {}).link || "";
     var p = $("sc-said"); p.className = ""; p.textContent = "Sign in to Slack on the page that opens, then press Check again. If no page opened, ";
     var a = document.createElement("a"); a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = "open Slack's sign-in";
@@ -79,10 +101,20 @@ function connect(account, btn) {
 function disconnect(account, btn) {
   say("Disconnecting…", false);
   callTool("slack_disconnect", { account: account, pass: PASS }, "disconnect").then(function (r) {
-    if (!r || r.isError) { say(textOf(r) || "Big Puffin's connector gave nothing back.", true); btn.disabled = false; return; }
+    if (!r || r.isError) {
+      var no = textOf(r) || "Big Puffin's connector gave nothing back.";
+      say(no, true); btn.disabled = false;
+      reportAction("Slack", "slack_disconnect", { account: account }, "Not disconnected: " + no, no);
+      return;
+    }
     say(textOf(r), false);
+    reportAction("Slack", "slack_disconnect", { account: account }, textOf(r) || "Disconnected from the " + account + " workspace.");
     load();
-  }, function (e) { say(String(e && e.message || e), true); btn.disabled = false; });
+  }, function (e) {
+    var no = String(e && e.message || e);
+    say(no, true); btn.disabled = false;
+    reportAction("Slack", "slack_disconnect", { account: account }, "Not disconnected: " + no, no);
+  });
 }
 $("sc-again").addEventListener("click", function () { say("", false); load(); });
 onNotice["ui/notifications/tool-result"] = function (p) {
