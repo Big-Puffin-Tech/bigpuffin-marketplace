@@ -35,6 +35,9 @@ const WATCH = new URL("../../cli/watch.mjs", import.meta.url);
 const WORK = new URL("../../cli/work.mjs", import.meta.url);
 // upload_file makes the file's vectors with the bigpuffin command's own embed code, loaded when it runs.
 const EMBED = new URL("../../cli/embed.mjs", import.meta.url);
+const EXTRACT = new URL("../../cli/extract.mjs", import.meta.url);
+/** How long upload_file reads the file it uploaded on this computer before it leaves it to the hosted worker. */
+const UPLOAD_READ_MS = 2 * 60 * 1000;
 // to_parquet and query_copies run the bigpuffin command's own query code, loaded when they run, so DuckDB loads only then.
 const QUERY = new URL("../../cli/query.mjs", import.meta.url);
 // export_records runs the bigpuffin command's own export code, loaded when it runs.
@@ -466,9 +469,22 @@ export function createTools({ ref, email, agentFolder = null, defaultSchema = nu
     return { ok: true, result: { ...result, search: await embedUpload(result.id) } };
   }
 
-  /** The uploaded file's vectors, made on this computer once the worker has taken its text, and how that went. */
+  /** The uploaded file's text, read on this computer with file-search-worker's own reader, as extract.mjs reads it, so
+   * the business's hosted worker need not. A project without file search's upgrade 0011-text-on-the-device, or a file this
+   * computer cannot read, leaves it to the worker, and the vectors then wait for its text as before. */
+  async function readUpload(id) {
+    try {
+      const { extractWaiting } = await import(EXTRACT.href);
+      const done = await extractWaiting({ call: (fn, a) => call(fn, a, "okb"), download: (bucket, path) => storage.download(bucket, path),
+        file: id, limit: 1, timeLimitMs: UPLOAD_READ_MS });
+      return done.files[0] ?? null;
+    } catch { return null; }
+  }
+
+  /** The uploaded file's vectors, made on this computer once its text is read here or by the worker, and how that went. */
   async function embedUpload(id) {
     if (typeof id !== "string" || !id) return { state: "unknown", note: "Storage gave no id for the file, so its vectors are made by bigpuffin embed." };
+    await readUpload(id);
     if (!embeddingReady()) return { state: "not_embedded", note: "The gte-small model is not on this computer yet, so the file is found by its words once its text is taken. bigpuffin embed downloads the model and the runtime that runs it once, up to about 235 MB, and makes the file's vectors." };
     try {
       const { embedWaiting, UPLOAD_EMBED_MS, UPLOAD_WAIT_MS } = await import(EMBED.href);

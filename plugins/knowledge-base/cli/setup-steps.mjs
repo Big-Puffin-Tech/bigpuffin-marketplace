@@ -155,6 +155,70 @@ export async function waitHealthy(c, ref, { timeoutMs = 600000, everyMs = 10000,
   }
 }
 
+// ---- Compute size ----
+//
+// A project's compute size, from its billing add-ons, as https://supabase.com/docs/guides/platform/compute-and-disk gives
+// them. Nano has 0.5 GB of memory, too little for file search's vector indexes: an upgrade that builds one stops part way
+// with "No space left on device". On a paid plan Supabase bills Nano at Micro's price, and the plan's $10 compute credit
+// covers one Micro project, so setup moves a paid project to Micro once the owner agrees. Each later check, the
+// maintenance access's health and each upgrade, stops on Nano with the open task COMPUTE_TASK.
+
+export const NANO = "ci_nano";
+export const MICRO = "ci_micro";
+export const COMPUTE_TASK_TITLE = "Move the database to Micro compute";
+/** The task's steps, which a person follows in Supabase's dashboard. */
+export const COMPUTE_TASK_STEPS = "In Supabase, open the project, then Project Settings, then Compute and Disk. Choose Micro, and confirm. "
+  + "The database restarts, and is offline for a few minutes. On Supabase's Free plan, first move the organisation to Pro, whose compute credit covers Micro.";
+/** The line a check that stops on Nano gives. */
+export const COMPUTE_STOP = `The project's database is on Nano compute, which has too little memory for the upgrades. ${COMPUTE_TASK_TITLE}: ${COMPUTE_TASK_STEPS} Then run this again.`;
+/** What setup tells the owner before it asks to move a paid project to Micro. */
+export const COMPUTE_ASK = "Your project's database is on Nano compute, with 0.5 GB of memory, too little for file search. "
+  + "On a paid plan, Supabase charges Nano at Micro's price, and the plan's compute credit covers one Micro project. "
+  + "Moving it to Micro restarts the database, which is offline for a few minutes.";
+
+/** Why the open task is there, as its record gives it. */
+export const COMPUTE_REASON = "The project's database is on Nano compute, which has too little memory for Big Puffin's upgrades.";
+
+/** Whether a plan is a paid one: any plan Supabase gives but free. An organisation whose plan is not given counts as paid. */
+export const paidPlan = plan => plan !== "free";
+
+/**
+ * The project's compute size: the variant id of its compute_instance add-on, such as ci_micro, or ci_nano when it has none,
+ * as a project on Nano has. GET /v1/projects/{ref}/billing/addons.
+ */
+export async function computeSize(c, ref) {
+  const addons = await c.call("GET", `/v1/projects/${encodeURIComponent(ref)}/billing/addons`);
+  const compute = (addons?.selected_addons ?? []).find(a => a?.type === "compute_instance");
+  return typeof compute?.variant?.id === "string" ? compute.variant.id : NANO;
+}
+
+/**
+ * The compute size as a check reads it: { size, nano }, or { size: null, nano: false, problem } when Supabase refuses the
+ * read, so a token without the right never stops the check, and the check says why it could not tell.
+ */
+export async function computeCheck(c, ref) {
+  try {
+    const size = await computeSize(c, ref);
+    return { size, nano: size === NANO };
+  } catch (err) {
+    if (!(err instanceof Refused)) throw err;
+    return { size: null, nano: false, problem: `Supabase did not give the project's compute size: ${said(err)}` };
+  }
+}
+
+/** Moves the project to Micro compute. PATCH /v1/projects/{ref}/billing/addons. The database restarts. */
+export async function moveToMicro(c, ref) {
+  await c.call("PATCH", `/v1/projects/${encodeURIComponent(ref)}/billing/addons`, { addon_type: "compute_instance", addon_variant: MICRO });
+}
+
+/** The open task COMPUTE_TASK_TITLE in Administration, saved once, as the person whose sign-in runs the statement. */
+export const computeTaskStatement = assignee => `select case when exists(select 1 from okb.record_version v join okb.record r using (record_id)
+ join okb.scope sc on sc.scope_id = r.scope_id where sc.code = 'administration' and v.title = ${literal(COMPUTE_TASK_TITLE)})
+ then 'kept' else okb.okb_add_record('administration', 'activity', ${literal(COMPUTE_TASK_TITLE)},
+  ${literal(COMPUTE_REASON)},
+  jsonb_build_object('activity_kind', 'task', 'description', ${literal(COMPUTE_TASK_STEPS)},
+   'completion_requirements', 'Supabase shows the project on Micro compute or larger.'${assignee ? `, 'assignee_actor_id', ${assignee}` : ""}))->>'record_id' end as task`;
+
 /** Runs sql in the project's database, and returns its rows. POST /v1/projects/{ref}/database/query. */
 export async function query(c, ref, sql) {
   const rows = await c.call("POST", `/v1/projects/${encodeURIComponent(ref)}/database/query`, { query: sql });
@@ -517,9 +581,10 @@ from okb_setup.person p where p.role = 'owner';`;
 
 /**
  * The setup record and the open task "Connect Big Puffin's connector" in Administration, each saved once, as the owner,
- * then okb_setup dropped, which ends setup. via names the run in the record, such as bigpuffin setup --owner.
+ * then okb_setup dropped, which ends setup. via names the run in the record, such as bigpuffin setup --owner. computeTask
+ * also saves the open task COMPUTE_TASK_TITLE, for a project setup left on Nano compute.
  */
-export async function saveSetupRecords(s, { firm, slug, via, now = new Date() }) {
+export async function saveSetupRecords(s, { firm, slug, via, computeTask = false, now = new Date() }) {
   const today = now.toISOString().slice(0, 10);
   const due = new Date(now.getTime() + 7 * 86_400_000).toISOString().replace(/\.\d{3}Z$/, "Z").replace(/:\d{2}Z$/, ":00Z");
   const titled = title => `exists(select 1 from okb.record_version v join okb.record r using (record_id) join okb.scope sc on sc.scope_id = r.scope_id where sc.code = 'administration' and v.title = ${literal(title)})`;
@@ -536,6 +601,10 @@ select
    'completion_requirements', 'The owner''s home card shows in Claude.', 'assignee_actor_id', ${owner.replace("%s", "a.actor_id")},
    'baseline_finish_at', ${literal(due)}))->>'record_id' end as task;`);
   if (!saved?.record || !saved?.task) throw new Stop(`Saving the setup record: failed. ${JSON.stringify(saved ?? null).slice(0, 200)}`);
+  if (computeTask) {
+    const [kept] = await query(s.c, s.ref, `${AS_OWNER}\n${computeTaskStatement(owner.replace("%s", "a.actor_id"))};`);
+    if (!kept?.task) throw new Stop(`Saving the setup record: failed. ${JSON.stringify(kept ?? null).slice(0, 200)}`);
+  }
   await query(s.c, s.ref, "drop schema if exists okb_setup cascade;");
 }
 

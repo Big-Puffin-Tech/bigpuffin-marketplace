@@ -38,10 +38,10 @@ const waitingCount = w => (w?.chunks ?? 0) + (w?.sentences ?? 0) + (w?.entities 
  * file's parts are claimed, and while the worker has not yet taken its text, the run looks again every pollMs, for up to
  * waitMs. stop(), asked before each claim, names a reason to stop then, such as "battery" from bigpuffin work, or gives
  * null. Returns what it made, failed and passed over, the parts still waiting in the person's scopes, the file's state
- * where one was named, and why it stopped.
+ * where one was named, and why it stopped. onMade(n) is told the vectors kept so far after each part.
  */
 export async function embedWaiting({ call, model, file = null, limit = CLAIM_SIZE, timeLimitMs = TIME_LIMIT_MS, waitMs = 0,
-  pollMs = UPLOAD_POLL_MS, clock = Date.now, sleep = ms => new Promise(done => setTimeout(done, ms)), stop = () => null }) {
+  pollMs = UPLOAD_POLL_MS, clock = Date.now, sleep = ms => new Promise(done => setTimeout(done, ms)), stop = () => null, onMade = () => {} }) {
   const started = clock();
   const made = { chunk: 0, sentence: 0, entity: 0 };
   let failed = 0, passedOver = 0, stopped = "nothing waits", fileState;
@@ -73,6 +73,7 @@ export async function embedWaiting({ call, model, file = null, limit = CLAIM_SIZ
       if (kept === "kept") made[row.kind]++;
       else if (kept === "failed") failed++;
       else passedOver++;
+      onMade(made.chunk + made.sentence + made.entity);
     }
   }
   const left = await call("okb_claim_embedding", { p_limit: 0 });
@@ -125,8 +126,21 @@ export function describe(result) {
   return lines;
 }
 
-/** bigpuffin embed, as the person run() signs in as. Returns the exit code. */
-export async function runEmbed({ call, loadModel, say = line => process.stderr.write(`${line}\n`), print = line => process.stdout.write(`${line}\n`) }) {
+/** bigpuffin embed, as the person run() signs in as. With download(bucket, path), it first reads the text of the
+ * files that wait in the person's scopes, as extract.mjs does, so their parts can have vectors too. A project without
+ * file search's upgrade 0011-text-on-the-device leaves reading to the hosted worker. Returns the exit code. */
+export async function runEmbed({ call, loadModel, download = null, extract = null, say = line => process.stderr.write(`${line}\n`),
+  print = line => process.stdout.write(`${line}\n`) }) {
+  if (download) {
+    try {
+      const { extractWaiting, describeText } = extract ?? await import("./extract.mjs");
+      const read = await extractWaiting({ call, download });
+      if (read.read || read.failed || read.passed_over) for (const line of describeText(read)) print(line);
+    } catch (err) {
+      if (/0011-text-on-the-device/.test(message(err))) print("Your business's hosted worker reads files' text: this project reads none on a computer yet.");
+      else say(`Reading files' text on this computer stopped: ${message(err)}`);
+    }
+  }
   let model;
   try { model = await loadModel({ say }); }
   catch (err) { say(`The gte-small model could not be loaded: ${message(err)}`); return 1; }

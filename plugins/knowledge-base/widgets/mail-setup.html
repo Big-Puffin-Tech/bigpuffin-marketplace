@@ -51,8 +51,8 @@
 // domain of the address typed, for the providers below, and the sending server from the reading server, as long as no
 // host was typed. A mailbox already saved opens on its status, with the form behind Edit settings, and the Keep this
 // mailbox current switch calls mail_watch_set. Both send the pass show_mail_setup gave the card in its result's _meta,
-// which the model never sees. The password never goes to Claude. The shell gives callTool and onNotice, and the kit esc
-// and textOf.
+// which the model never sees. The password never goes to Claude. The shell gives callTool, tellAgent and onNotice, and the kit esc,
+// textOf and reportAction. Each action's outcome is told to the agent, never the password.
 var READING = {
   "icloud.com": "imap.mail.me.com", "me.com": "imap.mail.me.com", "mac.com": "imap.mail.me.com", "yahoo.com": "imap.mail.yahoo.com",
   "aol.com": "imap.aol.com", "gmx.com": "imap.gmx.com", "gmx.net": "imap.gmx.net", "gmx.de": "imap.gmx.net", "mail.com": "imap.mail.com",
@@ -107,9 +107,19 @@ $("ms-form").addEventListener("submit", function (e) {
     if (r && !r.isError) {
       SAVED = args.name; ADDRESS = args.address || args.username; WATCH = false;
       showStatus(); $("ms-form").hidden = true; $("ms-edit").hidden = false;
-      say("Connected. Tell Claude the mailbox is set up.", false);
-    } else say("Not saved: " + (textOf(r) || "Big Puffin's connector gave nothing back."), true);
-  }, function (err) { $("ms-password").value = ""; say("Not saved: " + (err && err.message || err), true); })
+      say("Connected. The mailbox " + args.name + " is set up.", false);
+      reportAction("mail setup", "mail_setup_save", { name: args.name }, "The mailbox " + args.name + " is set up and connected.");
+    } else {
+      var no = textOf(r) || "Big Puffin's connector gave nothing back.";
+      say("Not saved: " + no, true);
+      reportAction("mail setup", "mail_setup_save", { name: args.name }, "Not saved: " + no, no);
+    }
+  }, function (err) {
+    $("ms-password").value = "";
+    var no = String(err && err.message || err);
+    say("Not saved: " + no, true);
+    reportAction("mail setup", "mail_setup_save", { name: args.name }, "Not saved: " + no, no);
+  })
     .then(function () { $("ms-save").disabled = false; });
 });
 $("ms-edit").addEventListener("click", function () { $("ms-form").hidden = false; $("ms-edit").hidden = true; $("ms-password").focus(); });
@@ -123,8 +133,17 @@ $("ms-watch").addEventListener("click", function () {
     if (r && !r.isError) {
       WATCH = on; showStatus();
       p.textContent = on ? "Big Puffin keeps this mailbox current. Its first copy comes within 5 minutes." : "Big Puffin no longer copies this mailbox. Its copies stay.";
-    } else { p.className = "bp-refused"; p.textContent = "Not changed: " + (textOf(r) || "Big Puffin's connector gave nothing back."); }
-  }, function (err) { p.className = "bp-refused"; p.textContent = "Not changed: " + (err && err.message || err); })
+      reportAction("mail setup", "mail_watch_set", { name: args.name, on: on }, "The mailbox " + args.name + ": " + p.textContent);
+    } else {
+      var no = textOf(r) || "Big Puffin's connector gave nothing back.";
+      p.className = "bp-refused"; p.textContent = "Not changed: " + no;
+      reportAction("mail setup", "mail_watch_set", { name: args.name, on: on }, "Not changed: " + no, no);
+    }
+  }, function (err) {
+    var no = String(err && err.message || err);
+    p.className = "bp-refused"; p.textContent = "Not changed: " + no;
+    reportAction("mail setup", "mail_watch_set", { name: args.name, on: on }, "Not changed: " + no, no);
+  })
     .then(function () { btn.disabled = false; });
 });
 var begun = false;

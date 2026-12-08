@@ -1,4 +1,4 @@
--- okb_tests 1.20.0
+-- okb_tests 1.22.0
 -- OKB: setup tests, installed as stored functions in their own schema, okb_tests.
 -- Install this file once, as the postgres login, then run the checks part by part, in order:
 --   select okb_tests.parts();
@@ -1383,6 +1383,7 @@ begin
   ('okb.okb_find_actors(text)','okb_reader'),
   ('okb.okb_get_record(uuid,bigint)','okb_reader'),
   ('okb.okb_get_authorisations(uuid,uuid,integer)','okb_reader'),
+  ('okb_task.standing_grant(uuid,text,uuid,text[])','okb_reader'),
   ('okb.okb_get_history(uuid,bigint,bigint,integer)','okb_reader'),
   ('okb.okb_get_progress(bigint,timestamptz,uuid,integer,uuid)','okb_reader'),
   ('okb.okb_get_progress(bigint,timestamptz,uuid,integer)','okb_reader'),
@@ -4904,12 +4905,12 @@ begin
    or has_function_privilege('anon','okb_private.open_login_for(uuid,text,timestamptz)','execute') then
    raise exception 'FAIL logins: a client role runs a Vault function'; end if;
   -- service_role, which login-open uses, runs open_login_for and vault_for and no other function of okb_private but the
-  -- three steps slack-approve takes, which suite 49 checks.
+  -- three steps slack-approve takes, which suite 49 checks, and slack-ask's slack_who.
   if not has_function_privilege('service_role','okb_private.open_login_for(uuid,text,timestamptz)','execute')
    or not has_function_privilege('service_role','okb_private.vault_for(uuid,text,jsonb,timestamptz)','execute')
    or exists(select 1 from pg_proc p join pg_namespace s on s.oid=p.pronamespace where s.nspname='okb_private'
-    and p.proname not in ('open_login_for','vault_for','approval_to_send','approval_sent_for','decide_approval_for') and has_function_privilege('service_role',p.oid,'execute')) then
-   raise exception 'FAIL logins: service_role runs a function of okb_private other than open_login_for, vault_for and slack-approve''s steps, or not them'; end if;
+    and p.proname not in ('open_login_for','vault_for','approval_to_send','approval_sent_for','decide_approval_for','slack_who') and has_function_privilege('service_role',p.oid,'execute')) then
+   raise exception 'FAIL logins: service_role runs a function of okb_private other than open_login_for, vault_for, slack-approve''s steps and slack-ask''s slack_who, or not them'; end if;
   if exists(select 1 from pg_proc where oid in ('okb.okb_save_login(uuid,text,text,text,text,text,text)'::regprocedure,'okb.okb_open_login(text)'::regprocedure) and provolatile<>'v') then
    raise exception 'FAIL logins: okb_save_login or okb_open_login is not volatile, so the Data API takes it in a URL'; end if;
   if exists(select 1 from pg_proc p join pg_namespace s on s.oid=p.pronamespace where s.nspname='okb_private' and p.proname like 'login_secret_%'
@@ -6385,4 +6386,4 @@ end $run$;
 
 revoke execute on all functions in schema okb_tests from public, anon, authenticated, service_role;
 
-comment on function okb_tests.run() is 'okb_tests 1.20.0';
+comment on function okb_tests.run() is 'okb_tests 1.22.0';

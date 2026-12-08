@@ -14,7 +14,8 @@
 // ask for a Supabase access token at a hidden prompt, used for this run alone. It deploys each named function through
 // Supabase's Management API, with its files and verify_jwt as the connector gives them, then lists the project's
 // functions and checks each one is there with that verify_jwt. It prints one line per function, and exits 0 when each
-// is deployed and checked, 2 for bad arguments, and 1 otherwise.
+// is deployed and checked, 2 for bad arguments, and 1 otherwise. On Nano compute it deploys nothing, and says to move the
+// database to Micro compute first, as the maintenance access does.
 //
 // A system connector's name, such as shopify, is refused: the connectors run in Big Puffin's connector alone.
 //
@@ -24,6 +25,7 @@ import process, { stdout } from "node:process";
 import { resolve } from "node:path";
 import { statSync } from "node:fs";
 import { API, apiBase, askHidden as terminalHidden, deployFunction, functionsList, managementClient, Refused } from "./management.mjs";
+import { COMPUTE_STOP, computeCheck } from "./setup-steps.mjs";
 import { TOKEN_OPTIONS, TOKEN_PAGE } from "./connector-settings.mjs";
 import { siteBase } from "./owner-setup.mjs";
 import { fetchFunctions, Unfetched } from "./hosted-functions.mjs";
@@ -116,6 +118,9 @@ export async function redeploy(argv, {
   token = undefined;
   let failed = false;
   try {
+    // Nothing is deployed on Nano compute, as the maintenance access refuses it: an upgrade waiting on this deploy would
+    // stop part way for lack of memory.
+    if ((await computeCheck(c, ref)).nano) { say(COMPUTE_STOP); return 1; }
     for (const name of o.names) {
       const f = bundle.functions.find(x => x.name === name);
       try {

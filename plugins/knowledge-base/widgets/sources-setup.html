@@ -30,8 +30,8 @@
 // and whether its hosted pulls are on. Save calls sources_setup_save with the key typed for one source and the api_sha
 // okb_list_sources gave, unchanged, which keeps the key in the project's Vault and turns its hosted pulls on only for the
 // APIs this card showed. Turn off calls sources_off. Both send the pass show_sources_setup gave the card in its result's
-// _meta, which the model never sees, where it gave one. The key never goes to Claude. The shell gives it callTool and
-// onNotice, and the kit esc, part and chip. For an administrator it also lists the calendar feeds, kept with
+// _meta, which the model never sees, where it gave one. The key never goes to Claude. The shell gives it callTool, tellAgent and
+// onNotice, and the kit esc, part, chip and reportAction. Each action's outcome is told to the agent, never a key. For an administrator it also lists the calendar feeds, kept with
 // sources_feed_save and removed with sources_feed_remove, and the sources that send alerts, kept with sources_alert_save
 // and removed with sources_alert_remove, with the pass too. A feed's address and a signing secret never go to Claude.
 var PASS = "", ITEMS = [], FEEDS = [], ALERTS = [], RECEIVER = "";
@@ -60,6 +60,9 @@ function wordsOf(s) { return [s.source, s.system].concat((s.objects || []).map(f
 
 function $(id) { return document.getElementById(id); }
 function say(text, refused) { var p = $("ss-said"); p.className = refused ? "bp-refused" : "bp-sub"; p.textContent = text; }
+/** Shows an action's outcome on the card and tells the agent, for it to read when the person presses Done. */
+function said(action, ids, text) { say(text, false); reportAction("sources", action, ids, text); }
+function refusedSaid(action, ids, lead, why) { why = String(why); say(lead + why, true); reportAction("sources", action, ids, lead + why, why); }
 /** A refusal in words: the second-factor sentence where the result asks for it, or the tool's own words. */
 function refusalOf(r) {
   if (r && r.structuredContent && r.structuredContent.second_factor === true) return SECOND_FACTOR;
@@ -124,9 +127,9 @@ $("ss-more").addEventListener("submit", function (e) {
       address.value = "";
       if (r && !r.isError) {
         FEEDS = FEEDS.filter(function (f) { return f.label !== label; }).concat([{ label: label, source: "calendar_" + label, scope: scope, events: 0 }]);
-        drawFeeds(); say("Big Puffin copies the calendar " + label + " from now on. Its first copy comes within 15 minutes.", false);
-      } else say("Not kept: " + refusalOf(r), true);
-    }, function (err) { address.value = ""; say("Not kept: " + (err && err.message || err), true); });
+        drawFeeds(); said("sources_feed_save", { label: label, scope: scope }, "Big Puffin copies the calendar " + label + " from now on. Its first copy comes within 15 minutes.");
+      } else refusedSaid("sources_feed_save", { label: label, scope: scope }, "Not kept: ", refusalOf(r));
+    }, function (err) { address.value = ""; refusedSaid("sources_feed_save", { label: label, scope: scope }, "Not kept: ", err && err.message || err); });
   }
   if (e.target.id === "ss-alert-form") {
     var source = $("ss-alert-source").value.trim().toLowerCase(), kind = $("ss-alert-kind").value, secret = $("ss-alert-secret");
@@ -135,9 +138,9 @@ $("ss-more").addEventListener("submit", function (e) {
       secret.value = "";
       if (r && !r.isError) {
         ALERTS = ALERTS.filter(function (a) { return a.source !== source; }).concat([{ source: source, kind: kind }]);
-        drawAlerts(); say("Paste " + RECEIVER + source + " into " + KINDS[kind] + "'s webhook settings, with the same secret.", false);
-      } else say("Not kept: " + refusalOf(r), true);
-    }, function (err) { secret.value = ""; say("Not kept: " + (err && err.message || err), true); });
+        drawAlerts(); said("sources_alert_save", { source: source, kind: kind }, "Paste " + RECEIVER + source + " into " + KINDS[kind] + "'s webhook settings, with the same secret.");
+      } else refusedSaid("sources_alert_save", { source: source, kind: kind }, "Not kept: ", refusalOf(r));
+    }, function (err) { secret.value = ""; refusedSaid("sources_alert_save", { source: source, kind: kind }, "Not kept: ", err && err.message || err); });
   }
 });
 $("ss-more").addEventListener("click", function (e) {
@@ -147,17 +150,17 @@ $("ss-more").addEventListener("click", function (e) {
     var f = FEEDS[Number(feed.getAttribute("data-feed-off"))];
     if (!f) return;
     callTool("sources_feed_remove", withPass({ label: f.label }), "remove").then(function (r) {
-      if (r && !r.isError) { FEEDS = FEEDS.filter(function (x) { return x !== f; }); drawFeeds(); say("The calendar " + f.label + " is no longer copied. Its copies stay.", false); }
-      else say("Not removed: " + refusalOf(r), true);
-    }, function (err) { say("Not removed: " + (err && err.message || err), true); });
+      if (r && !r.isError) { FEEDS = FEEDS.filter(function (x) { return x !== f; }); drawFeeds(); said("sources_feed_remove", { label: f.label }, "The calendar " + f.label + " is no longer copied. Its copies stay."); }
+      else refusedSaid("sources_feed_remove", { label: f.label }, "Not removed: ", refusalOf(r));
+    }, function (err) { refusedSaid("sources_feed_remove", { label: f.label }, "Not removed: ", err && err.message || err); });
   }
   if (alert) {
     var a = ALERTS[Number(alert.getAttribute("data-alert-off"))];
     if (!a) return;
     callTool("sources_alert_remove", withPass({ source: a.source }), "remove").then(function (r) {
-      if (r && !r.isError) { ALERTS = ALERTS.filter(function (x) { return x !== a; }); drawAlerts(); say("Big Puffin no longer takes alerts for " + a.source + ".", false); }
-      else say("Not removed: " + refusalOf(r), true);
-    }, function (err) { say("Not removed: " + (err && err.message || err), true); });
+      if (r && !r.isError) { ALERTS = ALERTS.filter(function (x) { return x !== a; }); drawAlerts(); said("sources_alert_remove", { source: a.source }, "Big Puffin no longer takes alerts for " + a.source + "."); }
+      else refusedSaid("sources_alert_remove", { source: a.source }, "Not removed: ", refusalOf(r));
+    }, function (err) { refusedSaid("sources_alert_remove", { source: a.source }, "Not removed: ", err && err.message || err); });
   }
 });
 $("ss-body").addEventListener("submit", function (e) {
@@ -169,9 +172,9 @@ $("ss-body").addEventListener("submit", function (e) {
   if (typeof s.api_sha === "string") args.api_sha = s.api_sha;
   callTool("sources_setup_save", args, "save").then(function (r) {
     input.value = "";
-    if (r && !r.isError) { s.hosted = true; draw(); say("Hosted pulls are on for " + (s.system || s.source) + ". Tell Claude it's done.", false); }
-    else say("Not kept: " + refusalOf(r), true);
-  }, function (err) { input.value = ""; say("Not kept: " + (err && err.message || err), true); });
+    if (r && !r.isError) { s.hosted = true; draw(); said("sources_setup_save", { source: s.source }, "Hosted pulls are on for " + (s.system || s.source) + ". Its first copy comes within 15 minutes."); }
+    else refusedSaid("sources_setup_save", { source: s.source }, "Not kept: ", refusalOf(r));
+  }, function (err) { input.value = ""; refusedSaid("sources_setup_save", { source: s.source }, "Not kept: ", err && err.message || err); });
 });
 $("ss-body").addEventListener("click", function (e) {
   var t = e.target && e.target.closest ? e.target.closest("[data-off]") : null;
@@ -179,9 +182,9 @@ $("ss-body").addEventListener("click", function (e) {
   var s = ITEMS[Number(t.getAttribute("data-off"))];
   if (!s) return;
   callTool("sources_off", withPass({ source: s.source }), "off").then(function (r) {
-    if (r && !r.isError) { s.hosted = false; draw(); say("Hosted pulls are off for " + (s.system || s.source) + ". Its copies stay.", false); }
-    else say("Not turned off: " + refusalOf(r), true);
-  }, function (err) { say("Not turned off: " + (err && err.message || err), true); });
+    if (r && !r.isError) { s.hosted = false; draw(); said("sources_off", { source: s.source }, "Hosted pulls are off for " + (s.system || s.source) + ". Its copies stay."); }
+    else refusedSaid("sources_off", { source: s.source }, "Not turned off: ", refusalOf(r));
+  }, function (err) { refusedSaid("sources_off", { source: s.source }, "Not turned off: ", err && err.message || err); });
 });
 var begun = false;
 onNotice["ui/notifications/tool-result"] = function (p) {

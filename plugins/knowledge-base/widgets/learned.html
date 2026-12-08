@@ -54,7 +54,7 @@ var PLAIN_ASK = /^[A-Za-z0-9][A-Za-z0-9 ,.'&()\/%:£$-]{0,118}\?$/;
 function $(id) { return document.getElementById(id); }
 
 function ask(text) {
-  askClaude(text).then(function (ok) { $("ln-said").textContent = (ok ? "Asked Claude: " : "Type this to Claude: ") + text; });
+  askClaude(text).then(function (ok) { $("ln-said").textContent = ok ? IN_BOX : "Type this to Claude: " + text; });
 }
 
 var ISO = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;

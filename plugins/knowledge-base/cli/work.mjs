@@ -8,14 +8,16 @@
 // with the handler's result or the reason it failed. It stops when nothing waits, after 5 minutes, or when the computer
 // goes onto battery. A job the run stops in the middle of is handed back with okb_release_job, which uses none of its
 // attempts, so the next turn's run takes it up again. While it runs it holds a lock file, .okb-work.json, in the agent
-// folder, which names how many jobs it is helping with, for the assistant plugin's "Helping with N jobs" beside the
-// Dashboard button. It doesn't run on battery, where the computer says so, nor when the knowledge-base plugin's work
-// setting is off. While the plugin's watch setting is on, the run first keeps the person's own folders current, as
-// watch.mjs says.
+// folder, which names how many jobs it is helping with, of each kind, how many it has done, the job it holds and the
+// jobs it ended last, for the assistant plugin's "Helping with N jobs" button and its pane. The pane's Stop button writes
+// .okb-work.stop beside it: the run hands its job back and ends, and the next turn's run starts afresh. It doesn't run on
+// battery, where the computer says so, nor when the knowledge-base plugin's work setting is off. While the plugin's
+// watch setting is on, the run first keeps the person's own folders current, as watch.mjs says.
 import { spawnSync } from "node:child_process";
-import { closeSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { embedWaiting } from "./embed.mjs";
+import { extractWaiting } from "./extract.mjs";
 import { openDatabase, sqlFile } from "../mcp/lib/duckdb.mjs";
 import { loadNormalisers } from "../mcp/lib/normalise.mjs";
 import { openCopies, sourceScope } from "./query.mjs";
@@ -31,6 +33,8 @@ a folder holding an actor file works as the person the file names.`;
 
 /** The lock file in the agent folder, and how long a run takes jobs. */
 export const LOCK_FILE = ".okb-work.json";
+/** The file the dashboard's Stop button writes to end the run that holds the lock. */
+export const STOP_FILE = ".okb-work.stop";
 export const RUN_LIMIT_MS = 5 * 60 * 1000;
 /** A lock older than this was left by a run that ended without removing it. */
 export const STALE_MS = RUN_LIMIT_MS + 5 * 60 * 1000;
@@ -48,12 +52,18 @@ const alive = pid => {
   try { process.kill(pid, 0); return true; } catch (err) { return err?.code === "EPERM"; }
 };
 
-/** The lock file's contents, { pid, started, jobs }, while a live run holds it, or null. */
+/** The lock file's contents, { pid, started, jobs, kinds, done, failed, current, recent }, while a live run holds it, or null. */
 export function readLock(folder, now = Date.now()) {
   let lock;
   try { lock = JSON.parse(readFileSync(join(folder, LOCK_FILE), "utf8")); } catch { return null; }
   if (!lock || typeof lock.started !== "number" || now - lock.started > STALE_MS || !alive(lock.pid)) return null;
   return lock;
+}
+
+/** A time as the dashboard's pane says it, in this computer's time zone: 7:35 pm. */
+export function localTime(ms) {
+  const d = new Date(ms), h = d.getHours();
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(d.getMinutes()).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
 }
 
 /** Takes the lock for this process, or returns false while another live run holds it. A lock left by a run that ended
@@ -63,8 +73,10 @@ export function takeLock(folder, { pid = process.pid, now = Date.now() } = {}) {
   for (let tries = 0; tries < 2; tries++) {
     try {
       const fd = openSync(file, "wx");
-      writeSync(fd, JSON.stringify({ pid, started: now, jobs: 0 }));
+      writeSync(fd, JSON.stringify({ pid, started: now, started_at: localTime(now), jobs: 0, kinds: {}, done: 0, failed: 0 }));
       closeSync(fd);
+      // A stop asked of an earlier run is not asked of this one.
+      rmSync(join(folder, STOP_FILE), { force: true });
       return true;
     } catch (err) {
       if (err?.code !== "EEXIST") throw err;
@@ -75,22 +87,29 @@ export function takeLock(folder, { pid = process.pid, now = Date.now() } = {}) {
   return false;
 }
 
-/** Writes how many jobs the run is helping with into the lock it holds. */
-export function noteJobs(folder, jobs, { pid = process.pid } = {}) {
+/** Writes how many jobs the run is helping with into the lock it holds, with the detail work() gives. The detail is
+ * { kinds, done, failed, current, recent }, and kinds maps each kind to the jobs of it that wait. */
+export function noteJobs(folder, jobs, { pid = process.pid, detail = {} } = {}) {
   const file = join(folder, LOCK_FILE);
   let lock;
   try { lock = JSON.parse(readFileSync(file, "utf8")); } catch { return; }
   if (lock?.pid !== pid) return;
   const next = `${file}.${pid}`;
-  writeFileSync(next, JSON.stringify({ ...lock, jobs }));
+  writeFileSync(next, JSON.stringify({ ...lock, ...detail, jobs }));
   renameSync(next, file);
 }
 
-/** Removes the lock, if this process holds it. */
+/** Removes the lock, and any stop asked of the run, if this process holds it. */
 export function releaseLock(folder, { pid = process.pid } = {}) {
   const file = join(folder, LOCK_FILE);
   try { if (JSON.parse(readFileSync(file, "utf8"))?.pid !== pid) return; } catch { return; }
   rmSync(file, { force: true });
+  rmSync(join(folder, STOP_FILE), { force: true });
+}
+
+/** Whether the person asked the run in this folder to stop, with the dashboard's Stop button. */
+export function stopAsked(folder) {
+  return existsSync(join(folder, STOP_FILE));
 }
 
 /**
@@ -140,15 +159,36 @@ export class Unfinished extends Error {
   }
 }
 
+/** The extract handler: reads the job's file's text on this computer, with file-search-worker's own reader, as
+ * extract.mjs does, before its vectors are made. A file this computer could not read fails the job, which is tried
+ * again; a file another computer holds, or that no longer waits, ends it. A run stopped by time or the battery hands
+ * the job back unfinished. */
+export function extractHandler({ storage, reader = null }) {
+  return async ({ job, call, timeLimitMs, battery = () => null, step = () => {} }) => {
+    const file = job.payload?.file;
+    if (!file) throw new Error("The job names no file.");
+    const result = await extractWaiting({ call, download: (bucket, path) => storage.download(bucket, path), reader, file, limit: 1,
+      timeLimitMs, stop: () => battery() === true ? "battery" : null, onStage: step });
+    const made = { read: result.read, failed: result.failed, passed_over: result.passed_over, seconds: result.seconds };
+    if (result.stopped === "time limit" || result.stopped === "battery") throw new Unfinished(result.stopped, made);
+    if (result.failed) throw new Error(result.files.find(f => f.problem)?.problem ?? "The file was not read on this computer.");
+    return made;
+  };
+}
+
 /** The embed handler: makes the vectors of the job's file, for the time the run has left, looking at the battery
  * before each claim of parts. A run stopped by either hands the job back unfinished. */
 export function embedHandler(loadModel) {
   let model;
-  return async ({ job, call, timeLimitMs, battery = () => null }) => {
-    model ??= await loadModel({ say: () => {} });
+  return async ({ job, call, timeLimitMs, battery = () => null, step = () => {} }) => {
+    // The pane draws the steps in order, so the step is named before the job's first part. It is loading the model, or
+    // making vectors when an earlier job loaded it.
+    if (!model) { step({ stage: "model" }); model = await loadModel({ say: () => {} }); }
+    step({ stage: "vectors", made: 0 });
     const file = job.payload?.file;
     if (!file) throw new Error("The job names no file.");
-    const result = await embedWaiting({ call, model, file, timeLimitMs, stop: () => battery() === true ? "battery" : null });
+    const result = await embedWaiting({ call, model, file, timeLimitMs, stop: () => battery() === true ? "battery" : null,
+      onMade: made => step({ stage: "vectors", made }) });
     const made = { embedded: result.embedded, failed: result.failed, passed_over: result.passed_over, runtime: model.runtime, seconds: result.seconds };
     if (result.stopped === "time limit" || result.stopped === "battery") throw new Unfinished(result.stopped, made);
     return made;
@@ -329,36 +369,72 @@ export function matchHandler({ storage, open = openDatabase, normalisers = loadN
   };
 }
 
-/** How many device jobs of the given kinds wait for the person, the one they hold included. */
-async function waitingCount(call, kinds) {
+/** How many jobs the lock lists as ended, newest first. */
+export const RECENT = 6;
+
+/** The job's subject as the pane names it: its file's path, as the job's payload names it, or the source and object. */
+export function jobName(job) {
+  const p = job?.payload ?? {};
+  if (typeof p.name === "string" && p.name) return p.name.slice(0, 300);
+  return [p.source, p.object].filter(x => typeof x === "string" && x).join(" ").slice(0, 300) || "";
+}
+
+/** The device jobs of the given kinds that wait for the person, the one they hold included: { total, kinds }, where
+ * kinds maps each kind to its count. */
+async function waiting(call, kinds) {
+  const byKind = {};
   try {
     const w = await call("okb_waiting_jobs", {});
-    return (w?.waiting ?? []).filter(x => x.lane === "device" && kinds.includes(x.kind)).reduce((n, x) => n + (Number(x.jobs) || 0), 0);
-  } catch { return 0; }
+    for (const x of w?.waiting ?? []) {
+      if (x.lane !== "device" || !kinds.includes(x.kind)) continue;
+      byKind[x.kind] = (byKind[x.kind] ?? 0) + (Number(x.jobs) || 0);
+    }
+  } catch {}
+  return { total: Object.values(byKind).reduce((n, c) => n + c, 0), kinds: byKind };
 }
 
 /**
  * Claims, runs and ends device jobs, one at a time, until nothing waits, the time limit passes, or the computer goes
  * onto battery. call(fn, args) runs one OKB function as the person. handlers maps a kind to an async function of
  * { job, call, timeLimitMs, battery } that gives the job's result, throws its reason, or throws Unfinished to hand the
- * job back. note(n) is told how many jobs the run is helping with. Returns the jobs done, failed and handed back, the
+ * job back. note(n, detail) is told how many jobs the run is helping with, and detail { kinds, done, failed, current,
+ * recent }. current is the job it holds, { kind, name, stage, since, made }. recent is the jobs it ended last, newest
+ * first, each { kind, name, ok, made, seconds }. A handler is also given step(detail), which says where it is in its job. stop()
+ * is true once the person asks the run to stop: the job it holds is handed back. Returns the jobs done, failed and handed back, the
  * results of those done, the progress of those handed back, the reasons of those failed, and why it stopped.
  */
-export async function work({ call, handlers, note = () => {}, battery = () => onBattery(), clock = Date.now, timeLimitMs = RUN_LIMIT_MS }) {
+export async function work({ call, handlers, note = () => {}, battery = () => onBattery(), stop = () => false, clock = Date.now, timeLimitMs = RUN_LIMIT_MS }) {
   const started = clock();
   const kinds = Object.keys(handlers);
   let done = 0, failed = 0, released = 0, stopped = "nothing waits";
   const problems = [], results = [], progress = [];
+  // What the pane shows: the job the run holds, as current, and the last jobs it ended, newest first, as recent.
+  const recent = [];
+  let w = { total: 0, kinds: {} }, current = null, noted = 0;
+  const tell = () => { noted = clock(); note(Math.max(current ? 1 : 0, w.total), { kinds: w.total ? w.kinds : current ? { [current.kind]: 1 } : {}, done, failed, current, recent }); };
   for (;;) {
     const left = timeLimitMs - (clock() - started);
     if (left <= 0) { stopped = "time limit"; break; }
     if (battery() === true) { stopped = "battery"; break; }
+    if (stop()) { stopped = "asked"; break; }
     const claim = await call("okb_claim_job", { p_lane: "device", p_kinds: kinds });
     const job = claim?.job;
     if (!job) break;
-    note(Math.max(1, await waitingCount(call, kinds)));
+    w = await waiting(call, kinds);
+    const began = clock();
+    current = { kind: job.kind, name: jobName(job), stage: "start", since: began };
+    tell();
+    // A handler says where it is with step({ stage, made }). The lock is written when the stage changes, and otherwise
+    // at most twice a second.
+    const step = detail => {
+      const was = current?.stage;
+      current = { ...current, ...detail };
+      if (current.stage !== was || clock() - noted >= 500) tell();
+    };
+    // A handler looks at the battery as it goes; a stop the person asks for ends its job the same way.
+    const halt = () => (stop() ? true : battery());
     let result = null, problem = null;
-    try { result = await handlers[job.kind]({ job, call, timeLimitMs: left, battery }); }
+    try { result = await handlers[job.kind]({ job, call, timeLimitMs: left, battery: halt, step }); }
     catch (err) {
       if (err instanceof Unfinished) {
         // Handed back, the job uses none of its attempts and waits for the next run. A hand-back OKB refuses leaves
@@ -368,7 +444,8 @@ export async function work({ call, handlers, note = () => {}, battery = () => on
           if (back?.refused) { failed++; if (!problems.includes(back.problem)) problems.push(back.problem); }
           else { released++; progress.push(err.progress ?? {}); }
         } catch (e) { failed++; const p = message(e); if (!problems.includes(p)) problems.push(p); }
-        stopped = err.reason;
+        stopped = stop() ? "asked" : err.reason;
+        current = null;
         break;
       }
       problem = message(err) || "The job failed on this computer.";
@@ -379,8 +456,13 @@ export async function work({ call, handlers, note = () => {}, battery = () => on
       if (ended?.refused) problem ??= ended.problem;
     } catch (err) { problem ??= message(err); }
     if (problem) { failed++; if (!problems.includes(problem)) problems.push(problem); } else { done++; results.push(result ?? {}); }
+    recent.unshift({ kind: job.kind, name: current.name, ok: !problem, made: current.made ?? null, seconds: Math.round((clock() - began) / 1000) });
+    recent.length = Math.min(recent.length, RECENT);
+    current = null;
   }
-  note(0);
+  current = null;
+  w = { total: 0, kinds: {} };
+  tell();
   return { done, failed, released, stopped, problems, results, progress, seconds: Math.round((clock() - started) / 1000) };
 }
 
@@ -395,7 +477,7 @@ export async function runWork({ folder, call, handlers, env = process.env, say =
       // A failure here is said, and the jobs still run.
       try { await keepCurrent(); } catch (err) { say(`Keeping your systems current stopped: ${message(err)}`); }
     }
-    const result = await work({ call, handlers, battery, note: n => noteJobs(folder, n) });
+    const result = await work({ call, handlers, battery, stop: () => stopAsked(folder), note: (n, detail) => noteJobs(folder, n, { detail }) });
     say(`Ran ${result.done + result.failed + result.released} jobs in ${result.seconds} s: ${result.done} done, ${result.failed} failed, ${result.released} handed back unfinished. Stopped: ${result.stopped}.`);
     for (const problem of result.problems) say(`A job failed: ${problem}`);
     return 0;

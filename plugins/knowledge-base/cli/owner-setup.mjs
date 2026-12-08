@@ -40,8 +40,9 @@ import {
   organization, organizations, PROJECT_REF, projects, publishableKey, query, Refused, waitHealthy,
 } from "./management.mjs";
 import {
-  buildKnowledgeBase, buildPlan, checkEverything, firstAdministrator, keepSlug, otherTables, RESERVED, said, saveSetupRecords, setupFileSearch,
-  SETUP_FILES, sha256Hex, SLUG, slugFor, slugTry, Stop, turnOnDataApi,
+  buildKnowledgeBase, buildPlan, checkEverything, COMPUTE_ASK, COMPUTE_TASK_STEPS, COMPUTE_TASK_TITLE, computeCheck, firstAdministrator, keepSlug,
+  moveToMicro, otherTables, paidPlan, RESERVED, said, saveSetupRecords, setupFileSearch, SETUP_FILES, sha256Hex, SLUG, slugFor, slugTry, Stop,
+  turnOnDataApi,
 } from "./setup-steps.mjs";
 export { RESERVED, SLUG, slugFor, slugTry };
 import { AGAIN, makeSettings, TOKEN_OPTIONS, TOKEN_PAGE } from "./connector-settings.mjs";
@@ -315,6 +316,30 @@ export async function ownerSetup(argv, {
       say("Waiting for your project to be ready: done.");
     }
 
+    // The compute size. A project on a paid plan still on Nano is moved to Micro once the owner agrees; otherwise setup
+    // goes on, and leaves the open task to move it.
+    doing = "Reading your project's compute size";
+    let computeTask = false;
+    const planNow = business.organization ? (await organization(c, business.organization)).plan : null;
+    const compute = await computeCheck(c, ref);
+    if (compute.problem) say(`${compute.problem} Check in Supabase that the project is on Micro compute or larger, under Project Settings, Compute and Disk.`);
+    else if (compute.nano && paidPlan(planNow)) {
+      say(COMPUTE_ASK);
+      const yes = (await ask("Type yes to move the database to Micro compute: ")).trim().toLowerCase();
+      if (yes === "yes") {
+        doing = "Moving your database to Micro compute";
+        await moveToMicro(c, ref);
+        say("Moving your database to Micro compute. The database restarts, and is offline for a few minutes.");
+        await new Promise(r => setTimeout(r, Math.min(30000, Math.max(100, waitMs / 20))));
+        ready.delete(ref);
+        await waitReady(ref);
+        say("Your database is on Micro compute now.");
+      } else {
+        computeTask = true;
+        say(`The database stays on Nano compute. Setup leaves the open task "${COMPUTE_TASK_TITLE}": ${COMPUTE_TASK_STEPS}`);
+      }
+    }
+
     doing = "Reading where your project stands";
     const files = Object.fromEntries(SETUP_FILES.map(name => [name, readFileSync(join(setup, name), "utf8")]));
     const [state] = await query(c, ref, files["state.sql"]);
@@ -403,7 +428,7 @@ export async function ownerSetup(argv, {
       say("Checking everything works: done.");
 
       doing = "Saving the setup record";
-      await saveSetupRecords(run, { firm: business.name, slug: business.slug, via: "bigpuffin setup --owner" });
+      await saveSetupRecords(run, { firm: business.name, slug: business.slug, via: "bigpuffin setup --owner", computeTask });
       say("Saving the setup record: done.");
     }
     // Setup ends in the folder, as endFolder ends it: bigpuffin setup runs bigpuffin sync there. Run again after a stop, this is done
